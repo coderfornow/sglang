@@ -6,8 +6,8 @@ metatags:
 
 This document describes how to run the SGLang serving runtime on IBM Z and
 LinuxONE (s390x) CPUs. It uses the same CPU engine as the
-[CPU Servers](./cpu_server) guide, with PyTorch's native kernels instead of the
-x86 and Arm64 CPU kernels.
+[CPU Servers](./cpu_server) guide. The CPU kernel package builds on s390x with
+portable code paths; most model compute runs through PyTorch's native kernels.
 If you encounter issues or have questions, please [open an issue](https://github.com/sgl-project/sglang/issues).
 
 ## Install SGLang
@@ -37,11 +37,12 @@ Podman works the same way: replace `docker` with `podman`.
 ### Install From Source
 
 Several dependencies publish no s390x wheel and are built from source, so
-the host needs a C/C++ toolchain, CMake, Rust, and the OpenSSL, libjpeg,
+the host needs GCC 14, CMake, Rust, and the OpenSSL, libjpeg,
 libpng, libxml2, libxslt and libsndfile development packages. The s390x `torch`
 wheel also needs the system OpenBLAS library. The
 [Dockerfile](https://github.com/sgl-project/sglang/blob/main/docker/s390x.Dockerfile)
-lists the Ubuntu packages.
+lists the Ubuntu packages. GCC 13 rejects PyTorch's s390x vector header,
+which `torch.compile` builds against, so select GCC 14 before installing.
 
 ```bash Command
 uv venv --python 3.12
@@ -49,6 +50,7 @@ source .venv/bin/activate
 export UV_TORCH_BACKEND=cpu
 # BoringSSL has no s390x target (grpc/grpc#27881); unneeded once grpcio ships s390x wheels.
 export GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=1
+export CC=gcc-14 CXX=g++-14
 
 git clone https://github.com/sgl-project/sglang.git
 cd sglang/python
@@ -63,6 +65,11 @@ BUILD_VERSION="${vision_version}" uv pip install --no-build-isolation --no-deps 
 
 # xgrammar's LTO link fails on s390x with GCC; unneeded once xgrammar ships s390x wheels.
 CXXFLAGS=-fno-lto uv pip install .
+
+# Build the CPU backend kernels
+cd sglang/kernels/aot
+cp pyproject_cpu.toml pyproject.toml
+uv pip install .
 ```
 
 ## Launch of the Serving Engine
@@ -81,11 +88,10 @@ The attention backend defaults to `torch_native` on s390x.
 - Triton has no s390x build. `import sglang` installs a stub `triton` module,
   the same one used on Apple Silicon, so modules that import Triton at load time
   still work. Triton kernels are never dispatched; PyTorch reports no Triton.
-- The CPU kernel package (`python/sglang/kernels/aot`) supports x86 and Arm64
-  only, so it is not installed. Features that need it, such as `intel_amx`
-  attention, W8A8 INT8 CPU GEMMs and shared-memory all-reduce, are not available.
-  Tensor parallelism uses the Gloo backend, and each rank's OpenMP threads are
-  not pinned to cores, so ranks share the whole CPU.
+- The CPU kernel package (`python/sglang/kernels/aot`) builds without its x86
+  and Arm64 vector paths. `intel_amx` attention, W8A8 INT8 CPU GEMMs and fused
+  MoE raise an error on s390x. Tensor parallelism uses the Gloo backend, and
+  each rank's OpenMP threads are not pinned to cores, so ranks share the whole CPU.
 - torchaudio has no s390x wheel and is not installed, so models that need it,
   such as MiDashengLM, are not available.
 - torchcodec has no s390x wheel and is not installed (as on Arm64), so video

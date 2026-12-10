@@ -7,6 +7,7 @@ ARG VER_SGLANG=main
 # libssl-dev for grpcio, libjpeg-dev and libpng-dev for torchvision, libxml2-dev and libxslt1-dev for lxml.
 # The s390x torch wheel links the system OpenBLAS (libopenblas0).
 # tcmalloc is preloaded, as in xeon.Dockerfile.
+# GCC 14 is the compiler: GCC 13 rejects torch's s390x vector header, which torch.compile builds against.
 RUN apt-get update && \
     apt-get full-upgrade -y && \
     DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
@@ -17,6 +18,8 @@ RUN apt-get update && \
     vim \
     gcc \
     g++ \
+    gcc-14 \
+    g++-14 \
     make \
     cmake \
     pkg-config \
@@ -55,6 +58,8 @@ ENV VIRTUAL_ENV=/opt/.venv \
 ENV UV_TORCH_BACKEND=cpu
 # BoringSSL has no s390x target (grpc/grpc#27881); drop once grpcio ships s390x wheels.
 ENV GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=1
+ENV CC=gcc-14 \
+    CXX=g++-14
 
 # torchvision has no s390x wheel: build the version pyproject_cpu.toml pins against its torch.
 # xgrammar's LTO link fails -Werror=odr with GCC on s390x; drop once xgrammar ships s390x wheels.
@@ -71,6 +76,9 @@ RUN git clone "${SGLANG_REPO}" sglang && \
     BUILD_VERSION="${vision_version}" uv pip install --no-build-isolation --no-deps \
         "torchvision @ git+https://github.com/pytorch/vision.git@v${vision_version}" && \
     CXXFLAGS=-fno-lto uv pip install . && \
+    cd sglang/kernels/aot && \
+    cp pyproject_cpu.toml pyproject.toml && \
+    uv pip install . && \
     rustup self uninstall -y && \
     rm -rf /root/.cache
 
