@@ -1,4 +1,4 @@
-"""Install compatibility stubs needed by SGLang on Apple Silicon MPS.
+"""Install compatibility stubs needed by SGLang on Apple Silicon MPS and s390x.
 
 ``torch.mps`` lacks several APIs that ``torch.cuda`` provides (``Stream``,
 ``set_device``, ``get_device_properties``, …).  Rather than scattering

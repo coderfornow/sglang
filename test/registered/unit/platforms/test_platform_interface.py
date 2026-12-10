@@ -156,14 +156,14 @@ class TestDeviceMixin(CustomTestCase):
                 self.assertEqual(DeviceMixin.get_cpu_architecture(), expected)
 
     @patch("sglang.srt.platforms.distribution")
-    @patch("platform.machine")
-    def test_cpu_platform_accepts_every_known_arch(self, mock_machine, _mock_dist):
+    def test_cpu_platform_accepts_every_known_arch(self, _mock_dist):
         """An arch added to CpuArchEnum must also be accepted by the CPU platform."""
-        for machine_str in ("x86_64", "aarch64", "s390x", "unknown_arch"):
-            with self.subTest(machine=machine_str):
-                mock_machine.return_value = machine_str
-                known = DeviceMixin.get_cpu_architecture() != CpuArchEnum.UNSPECIFIED
-                self.assertEqual(_is_cpu_available(), known)
+        for arch in CpuArchEnum:
+            with (
+                self.subTest(arch=arch),
+                patch.object(DeviceMixin, "get_cpu_architecture", return_value=arch),
+            ):
+                self.assertEqual(_is_cpu_available(), arch != CpuArchEnum.UNSPECIFIED)
 
 
 # ---------------------------------------------------------------------------

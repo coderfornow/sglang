@@ -57,6 +57,8 @@ assert tl.constexpr(3).value == 3
 assert isinstance(JITFunction, type)
 # Torch must not see a usable Triton, so no Triton kernel is dispatched.
 assert not has_triton()
+# Inductor imports Triton's heuristics module even when it compiles to C++.
+from torch._inductor.runtime.triton_heuristics import _KernelType
 # The MPS half, which also patches Tensor.copy_, is Apple-only.
 assert torch.mps.__dict__.get("Stream") is not _platform_stubs.Stream
 
@@ -80,7 +82,7 @@ def _run(code: str) -> subprocess.CompletedProcess:
         [sys.executable, "-c", textwrap.dedent(code)],
         capture_output=True,
         text=True,
-        timeout=600,
+        timeout=120,
     )
 
 
@@ -95,8 +97,9 @@ class TestS390xTritonStub(CustomTestCase):
         proc = _run(_HIDE_TRITON + _IMPORT_SGLANG_AS_S390X + _CHECK_STUB)
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
 
-    @unittest.skipUnless(_has_real_triton(), "needs a real Triton install")
     def test_real_triton_kept(self):
+        if not _has_real_triton():
+            self.skipTest("needs a real Triton install")
         proc = _run(_IMPORT_SGLANG_AS_S390X + _CHECK_REAL_TRITON)
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
 
