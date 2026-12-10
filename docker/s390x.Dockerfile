@@ -74,10 +74,11 @@ RUN apt-get update && \
         -DARROW_WITH_ZLIB=ON \
         -DARROW_WITH_ZSTD=ON && \
     cmake --build arrow/build && \
-    cmake --install arrow/build && \
-    curl -LsSfO "https://files.pythonhosted.org/packages/source/p/pyarrow/pyarrow-${ARROW_VERSION}.tar.gz" && \
-    CMAKE_PREFIX_PATH=/opt/arrow uv build --wheel --out-dir /wheels \
-        -C cmake.define.PYARROW_BUNDLE_ARROW_CPP=ON "pyarrow-${ARROW_VERSION}.tar.gz"
+    cmake --install arrow/build
+# CMAKE_ARGS rather than -C, which uv would also pass to build dependencies that use other backends.
+RUN curl -LsSfO "https://files.pythonhosted.org/packages/source/p/pyarrow/pyarrow-${ARROW_VERSION}.tar.gz" && \
+    CMAKE_PREFIX_PATH=/opt/arrow CMAKE_ARGS=-DPYARROW_BUNDLE_ARROW_CPP=ON \
+        uv build --wheel --out-dir /wheels "pyarrow-${ARROW_VERSION}.tar.gz"
 
 FROM base
 ARG SGLANG_REPO=https://github.com/sgl-project/sglang.git
