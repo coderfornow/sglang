@@ -83,7 +83,10 @@ The attention backend defaults to `torch_native` on s390x.
   still work. Triton kernels are never dispatched; PyTorch reports no Triton.
 - The CPU kernel package (`python/sglang/kernels/aot`) supports x86 and Arm64
   only, so it is not installed. Features that need it, such as `intel_amx`
-  attention, W8A8 INT8 CPU GEMMs and shared-memory all-reduce, are not available;
-  tensor parallelism uses the Gloo backend.
+  attention, W8A8 INT8 CPU GEMMs and shared-memory all-reduce, are not available.
+  Tensor parallelism uses the Gloo backend, and each rank's OpenMP threads are
+  not pinned to cores, so ranks share the whole CPU.
+- torchaudio has no s390x wheel and is not installed, so models that need it,
+  such as MiDashengLM, are not available.
 - SGLang Diffusion (the `diffusion` extra) is not supported.
 - HiCache's native hash is little-endian only.
