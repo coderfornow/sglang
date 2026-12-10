@@ -31,7 +31,7 @@ include_directories(
 file(GLOB_RECURSE SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
 # Exclude all arch dependent files, then add back only files for this arch
-set(ARCH_DIRS "x86_64|aarch64|ppc64")
+set(ARCH_DIRS "x86_64|aarch64|ppc64|s390x")
 list(FILTER SOURCES EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/(${ARCH_DIRS})/")
 
 # Platform-specific source and library directory
@@ -45,6 +45,9 @@ elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "ppc64le|ppc64")
     set(PLAT_LIB_DIR "/usr/lib/powerpc64le-linux-gnu")
     set(MY_ARCH_DIR "ppc64")
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "s390x")
+    set(PLAT_LIB_DIR "/usr/lib/s390x-linux-gnu")
+    set(MY_ARCH_DIR "s390x")
 else()
     set(PLAT_LIB_DIR "/usr/lib/${CMAKE_SYSTEM_PROCESSOR}-linux-gnu")
 endif()
@@ -90,7 +93,7 @@ endif()
 
 
 # These kernels still rely on x86-specific AMX/AVX512 implementations.
-# Keep them out of Arm64 bootstrap builds until native Arm paths land.
+# Keep them out of Arm64 and s390x builds until native paths land.
 set(SGLANG_CPU_X86_ONLY_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/gemm_int4.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/gemm_int8.cpp
@@ -104,8 +107,8 @@ set(SGLANG_CPU_X86_ONLY_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/mamba/conv.cpp
 )
 
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
-    add_compile_definitions(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|s390x")
+    add_compile_definitions(SGLANG_CPU_SKIP_X86_ONLY_OPS)
     list(REMOVE_ITEM SOURCES ${SGLANG_CPU_X86_ONLY_SOURCES})
 endif()
 

@@ -3,6 +3,8 @@
 #include "x86_64/shm.h"
 #elif defined(__aarch64__)
 #include "aarch64/shm.h"
+#elif defined(__s390x__)
+#include "s390x/shm.h"
 #else
 #error "unsupported architecture"
 #endif
