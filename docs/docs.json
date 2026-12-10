@@ -1288,6 +1288,7 @@
                   "docs/hardware-platforms/nvidia_jetson"
                 ]
               },
+              "docs/hardware-platforms/ibm_z",
               "docs/hardware-platforms/mthreads_gpu",
               "docs/hardware-platforms/sail",
               "docs/hardware-platforms/tpu",
