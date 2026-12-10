@@ -38,10 +38,11 @@ Podman works the same way: replace `docker` with `podman`.
 
 Several dependencies publish no s390x wheel and are built from source, so
 the host needs a C/C++ toolchain, CMake, Rust, and the OpenSSL, libjpeg,
-libpng and libsndfile development packages. The s390x `torch` wheel also
-needs the system OpenBLAS library. The
+libpng, libxml2, libxslt and libsndfile development packages. The s390x `torch`
+wheel also needs the system OpenBLAS library. `pyarrow` has no s390x wheel
+either and its source build needs Apache Arrow C++ of the same version; the
 [Dockerfile](https://github.com/sgl-project/sglang/blob/main/docker/s390x.Dockerfile)
-lists the Ubuntu packages.
+shows how to build both, and lists the Ubuntu packages.
 
 ```bash Command
 uv venv --python 3.12
