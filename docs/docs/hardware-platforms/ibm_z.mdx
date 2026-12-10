@@ -88,6 +88,8 @@ The attention backend defaults to `torch_native` on s390x.
   not pinned to cores, so ranks share the whole CPU.
 - torchaudio has no s390x wheel and is not installed, so models that need it,
   such as MiDashengLM, are not available.
+- torchcodec has no s390x wheel and is not installed (as on Arm64), so video
+  inputs to vision-language models are not supported. Image inputs work.
 - `datasets` is not installed, because its `pyarrow` dependency has no s390x
   wheel. Benchmark and eval datasets that load from the Hugging Face Hub, such
   as `bench_serving --dataset-name mmmu`, need it installed separately.

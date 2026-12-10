@@ -49,7 +49,9 @@ dependencies = [
   # The Rust image pipeline (dynamo-multimodal) reproduces Pillow 12.x bicubic.
   "pillow<13",
   "prometheus-client>=0.20.0",
-  "protobuf>=6.33.5",
+  "protobuf>=6.33.5 ; platform_machine != 's390x'",
+  # protobuf 6.33.x segfaults on big-endian hosts (protocolbuffers/protobuf#25363).
+  "protobuf>=7.36.1 ; platform_machine == 's390x'",
   "psutil",
   "py-spy ; platform_machine != 's390x'",
   "pybase64",

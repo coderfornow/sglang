@@ -6,6 +6,7 @@ ARG VER_SGLANG=main
 # Several dependencies ship no s390x wheel and build from source here:
 # libssl-dev for grpcio, libjpeg-dev and libpng-dev for torchvision, libxml2-dev and libxslt1-dev for lxml.
 # The s390x torch wheel links the system OpenBLAS (libopenblas0).
+# tcmalloc is preloaded, as in xeon.Dockerfile.
 RUN apt-get update && \
     apt-get full-upgrade -y && \
     DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
@@ -28,6 +29,7 @@ RUN apt-get update && \
     libsndfile1 \
     libnuma-dev \
     libopenblas0 \
+    libtcmalloc-minimal4t64 \
     numactl && \
     rm -rf /var/lib/apt/lists/*
 
@@ -71,6 +73,8 @@ RUN git clone "${SGLANG_REPO}" sglang && \
     CXXFLAGS=-fno-lto uv pip install . && \
     rustup self uninstall -y && \
     rm -rf /root/.cache
+
+ENV LD_PRELOAD=/usr/lib/s390x-linux-gnu/libtcmalloc_minimal.so.4
 
 RUN echo 'source /opt/.venv/bin/activate' >> /root/.bashrc
 
