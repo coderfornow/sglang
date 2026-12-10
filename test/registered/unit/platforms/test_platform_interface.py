@@ -12,7 +12,12 @@ from unittest.mock import MagicMock, patch
 import torch
 
 from sglang.srt.environ import envs
-from sglang.srt.platforms import _load_platform_class, _resolve_platform, interface
+from sglang.srt.platforms import (
+    _is_cpu_available,
+    _load_platform_class,
+    _resolve_platform,
+    interface,
+)
 from sglang.srt.platforms.cpu import CpuSRTPlatform
 from sglang.srt.platforms.cuda import CudaSRTPlatform
 from sglang.srt.platforms.device_mixin import (
@@ -142,12 +147,23 @@ class TestDeviceMixin(CustomTestCase):
             ("X86_64", CpuArchEnum.X86),  # case insensitive
             ("arm64", CpuArchEnum.ARM),
             ("aarch64", CpuArchEnum.ARM),
+            ("s390x", CpuArchEnum.S390X),
             ("unknown_arch", CpuArchEnum.UNSPECIFIED),
         ]
         for machine_str, expected in cases:
             with self.subTest(machine=machine_str):
                 mock_machine.return_value = machine_str
                 self.assertEqual(DeviceMixin.get_cpu_architecture(), expected)
+
+    @patch("sglang.srt.platforms.distribution")
+    @patch("platform.machine")
+    def test_cpu_platform_accepts_every_known_arch(self, mock_machine, _mock_dist):
+        """An arch added to CpuArchEnum must also be accepted by the CPU platform."""
+        for machine_str in ("x86_64", "aarch64", "s390x", "unknown_arch"):
+            with self.subTest(machine=machine_str):
+                mock_machine.return_value = machine_str
+                known = DeviceMixin.get_cpu_architecture() != CpuArchEnum.UNSPECIFIED
+                self.assertEqual(_is_cpu_available(), known)
 
 
 # ---------------------------------------------------------------------------

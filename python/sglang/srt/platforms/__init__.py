@@ -49,6 +49,7 @@ def _is_cpu_available() -> bool:
         not in (
             CpuArchEnum.X86,
             CpuArchEnum.ARM,
+            CpuArchEnum.S390X,
         )
         or not torch.cpu.is_available()
     ):

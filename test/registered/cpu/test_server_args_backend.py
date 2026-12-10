@@ -23,8 +23,9 @@ class TestServerArgsCPUBackend(CustomTestCase):
         server_args.sampling_backend = None
         return server_args
 
-    @patch("sglang.srt.arg_groups.platform_hook.is_host_cpu_arm64", return_value=True)
-    def test_arm_cpu_defaults_to_torch_native(self, _mock_is_arm64):
+    @patch("sglang.srt.arg_groups.platform_hook.is_host_cpu_x86", return_value=False)
+    def test_non_x86_cpu_defaults_to_torch_native(self, _mock_is_x86):
+        # intel_amx needs the x86 AOT CPU kernels; arm64 and s390x fall back.
         server_args = self._make_server_args()
 
         handle_cpu_backends(server_args)
@@ -34,8 +35,8 @@ class TestServerArgsCPUBackend(CustomTestCase):
         )
         self.assertEqual(resolution_result(server_args, "sampling_backend"), "pytorch")
 
-    @patch("sglang.srt.arg_groups.platform_hook.is_host_cpu_arm64", return_value=False)
-    def test_x86_cpu_defaults_to_intel_amx(self, _mock_is_arm64):
+    @patch("sglang.srt.arg_groups.platform_hook.is_host_cpu_x86", return_value=True)
+    def test_x86_cpu_defaults_to_intel_amx(self, _mock_is_x86):
         server_args = self._make_server_args()
 
         handle_cpu_backends(server_args)

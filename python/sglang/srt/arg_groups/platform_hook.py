@@ -25,7 +25,7 @@ from sglang.srt.environ import envs
 from sglang.srt.hardware_backend.mlx.runtime import use_mlx
 from sglang.srt.model_executor.cuda_graph_config import Backend, Phase, with_phase
 from sglang.srt.runtime_context import get_platform
-from sglang.srt.utils.device import is_host_cpu_arm64
+from sglang.srt.utils.device import is_host_cpu_x86
 
 logger = logging.getLogger(__name__)
 
@@ -489,7 +489,7 @@ def handle_cpu_backends(server_args: Any):
                 server_args,
                 "_handle_cpu_backends",
                 attention_backend=(
-                    "torch_native" if is_host_cpu_arm64() else "intel_amx"
+                    "intel_amx" if is_host_cpu_x86() else "torch_native"
                 ),
             )
         declare_resolution(
