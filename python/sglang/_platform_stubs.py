@@ -4,7 +4,8 @@
 ``set_device``, ``get_device_properties``, …).  Rather than scattering
 ``hasattr`` / ``getattr`` guards throughout the codebase, we monkey-patch
 ``torch.mps`` once at startup so that generic device-agnostic code paths
-just work. Triton is also stubbed because it is unavailable on macOS.
+just work. Triton is also stubbed because it is unavailable on macOS; on
+s390x, which has no Triton build either, only the Triton stub is installed.
 """
 
 from __future__ import annotations
@@ -396,7 +397,9 @@ def install_platform_stubs() -> None:
     if _platform_stubs_installed:
         return
 
-    if sys.platform != "darwin" or platform.machine() != "arm64":
+    is_s390x = platform.machine() == "s390x"
+    is_apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
+    if not (is_s390x or is_apple_silicon):
         return
 
     try:
@@ -404,7 +407,7 @@ def install_platform_stubs() -> None:
     except ImportError:
         return
 
-    if not torch.backends.mps.is_available():
+    if is_apple_silicon and not torch.backends.mps.is_available():
         return
 
     if "triton" not in sys.modules and importlib.util.find_spec("triton") is None:
@@ -515,6 +518,10 @@ def install_platform_stubs() -> None:
 
         compiler.GPUTarget = _GPUTarget
         backends.compiler = compiler
+
+    if is_s390x:
+        _platform_stubs_installed = True
+        return
 
     mps = torch.mps
     # Only patch attributes that are actually missing
