@@ -52,7 +52,6 @@ from typing import (
 
 import fastapi
 import numpy as np
-import pybase64
 import torch
 import uvloop
 import zmq
@@ -263,6 +262,7 @@ from sglang.srt.utils.cudacore_pyspy_dump_utils import (
     trigger_cuda_user_coredump,
 )
 from sglang.srt.utils.network import await_zmq_send, get_zmq_socket
+from sglang.srt.utils.serialization import b64encode_little_endian
 from sglang.srt.utils.watchdog import Watchdog
 from sglang.srt.utils.weight_versions import (
     add_weight_versions_to_meta_info,
@@ -523,12 +523,8 @@ def _build_flat_top_logprobs_fields_from_arrays(
     `_build_flat_top_logprobs_fields` for the field semantics)."""
     fields: Dict[str, Any] = {}
     if return_b64:
-        fields[f"{side}_top_logprobs_val_flat_b64"] = pybase64.b64encode(
-            val_arr.tobytes()
-        ).decode("utf-8")
-        fields[f"{side}_top_logprobs_idx_flat_b64"] = pybase64.b64encode(
-            idx_arr.tobytes()
-        ).decode("utf-8")
+        fields[f"{side}_top_logprobs_val_flat_b64"] = b64encode_little_endian(val_arr)
+        fields[f"{side}_top_logprobs_idx_flat_b64"] = b64encode_little_endian(idx_arr)
         fields[f"{side}_top_logprobs_val_flat_b64_dtype"] = "float32"
         fields[f"{side}_top_logprobs_idx_flat_b64_dtype"] = "int32"
     else:
@@ -555,7 +551,7 @@ def _build_flat_sampling_mask_fields(
             [np.empty(0, dtype)] + [getattr(c, attr) for c in chunks]
         )
         if return_b64:
-            fields[f"{name}_b64"] = pybase64.b64encode(values.tobytes()).decode("utf-8")
+            fields[f"{name}_b64"] = b64encode_little_endian(values)
             fields[f"{name}_b64_dtype"] = values.dtype.name
         else:
             fields[name] = values.tolist()
@@ -609,9 +605,7 @@ def _build_top_logprobs_weights_fields(
         return {"input_top_logprobs_weights": [None] + weights.tolist()}
     if return_b64:
         return {
-            "input_top_logprobs_weights_flat_b64": pybase64.b64encode(
-                weights.tobytes()
-            ).decode("utf-8"),
+            "input_top_logprobs_weights_flat_b64": b64encode_little_endian(weights),
             "input_top_logprobs_weights_flat_b64_dtype": "float32",
         }
     return {"input_top_logprobs_weights_flat": weights.reshape(-1).tolist()}
@@ -3753,13 +3747,13 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
                     # BatchStrOutput is pre-encoded by the detokenizer;
                     # BatchTokenIDOutput (skip_tokenizer_init) bypasses it.
                     if isinstance(val, torch.Tensor):
-                        val = pybase64.b64encode(val.numpy().tobytes()).decode("utf-8")
+                        val = b64encode_little_endian(val.numpy())
                     meta_info["routed_experts"] = val
             if getattr(recv_obj, "indexer_topk", None):
                 val = recv_obj.indexer_topk[i]
                 if val is not None:
                     if isinstance(val, torch.Tensor):
-                        val = pybase64.b64encode(val.numpy().tobytes()).decode("utf-8")
+                        val = b64encode_little_endian(val.numpy())
                     meta_info["indexer_topk"] = val
             if getattr(recv_obj, "dp_ranks", None):
                 meta_info["dp_rank"] = recv_obj.dp_ranks[i]

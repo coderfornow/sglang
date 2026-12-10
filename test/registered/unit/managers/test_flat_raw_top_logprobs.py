@@ -157,6 +157,30 @@ class TestFlatAssembly(CustomTestCase):
         np.testing.assert_array_equal(val, np.asarray(_VAL_ROWS[1:], dtype=np.float32))
         np.testing.assert_array_equal(idx, np.asarray(_IDX_ROWS[1:], dtype=np.int32))
 
+    def test_b64_is_little_endian_on_big_endian_hosts(self):
+        """A big-endian host (s390x) holds big-endian arrays; the b64 fields
+        must still carry the documented little-endian bytes."""
+        val = np.asarray(_EXACT_VAL_ROWS[1:], dtype=">f4")
+        idx = np.asarray(_IDX_ROWS[1:], dtype=">i4")
+        fields = _build_flat_top_logprobs_fields_from_arrays(
+            "output", val, idx, null_prefix=0, return_b64=True
+        )
+        self.assertEqual(fields["output_top_logprobs_val_flat_b64_dtype"], "float32")
+        np.testing.assert_array_equal(
+            np.frombuffer(
+                base64.b64decode(fields["output_top_logprobs_val_flat_b64"]),
+                dtype="<f4",
+            ).reshape(val.shape),
+            val,
+        )
+        np.testing.assert_array_equal(
+            np.frombuffer(
+                base64.b64decode(fields["output_top_logprobs_idx_flat_b64"]),
+                dtype="<i4",
+            ).reshape(idx.shape),
+            idx,
+        )
+
     def test_rejects_null_row_after_prefix(self):
         with self.assertRaisesRegex(ValueError, "leading prefix"):
             _build_flat_top_logprobs_fields(

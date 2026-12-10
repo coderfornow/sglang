@@ -20,7 +20,6 @@ from collections import defaultdict
 from typing import Dict, List, Optional, Tuple, Union
 
 import psutil
-import pybase64
 import setproctitle
 import torch
 import zmq
@@ -72,6 +71,7 @@ from sglang.srt.utils import (
 from sglang.srt.utils.common import TypeBasedDispatcher
 from sglang.srt.utils.network import get_zmq_socket
 from sglang.srt.utils.patch_tokenizer import decode_without_hf_kwargs
+from sglang.srt.utils.serialization import b64encode_little_endian
 from sglang.srt.utils.watchdog import Watchdog
 
 logger = logging.getLogger(__name__)
@@ -379,11 +379,7 @@ class DetokenizerManager(MultiHttpWorkerDetokenizerMixin):
         if data_list is None:
             return None
         return [
-            (
-                pybase64.b64encode(item.numpy().tobytes()).decode("utf-8")
-                if item is not None
-                else None
-            )
+            (b64encode_little_endian(item.numpy()) if item is not None else None)
             for item in data_list
         ]
 

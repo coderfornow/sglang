@@ -21,10 +21,12 @@ import pickle
 from multiprocessing.reduction import ForkingPickler
 from typing import List, Union
 
+import numpy as np
 import pybase64
 import torch
 
 __all__ = [
+    "b64encode_little_endian",
     "MultiprocessingSerializer",
     "SerializedTensorPayload",
     "normalize_serialized_named_tensor_payload",
@@ -33,6 +35,13 @@ __all__ = [
     "safe_pickle_load",
     "safe_pickle_loads",
 ]
+
+
+def b64encode_little_endian(array: np.ndarray) -> str:
+    """Base64 of the array's values as little-endian bytes on any host, the byte
+    order the API documents for its ``*_b64`` fields."""
+    little = array.astype(array.dtype.newbyteorder("<"), copy=False)
+    return pybase64.b64encode(little.tobytes()).decode("utf-8")
 
 
 class MultiprocessingSerializer:
