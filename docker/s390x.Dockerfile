@@ -1,7 +1,6 @@
 # SGLang CPU image for IBM Z (s390x). Build on an s390x host:
 #   docker build -f docker/s390x.Dockerfile -t sglang-cpu:s390x .
 FROM ubuntu:24.04
-SHELL ["/bin/bash", "-c"]
 
 ARG SGLANG_REPO=https://github.com/sgl-project/sglang.git
 ARG VER_SGLANG=main

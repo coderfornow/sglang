@@ -54,17 +54,16 @@ git clone https://github.com/sgl-project/sglang.git
 cd sglang/python
 cp pyproject_cpu.toml pyproject.toml
 
-# torchvision has no s390x wheel: build the version pyproject_cpu.toml pins.
-uv pip install torch==2.14.0 setuptools wheel
-BUILD_VERSION=0.29.0 uv pip install --no-build-isolation \
-    "torchvision @ git+https://github.com/pytorch/vision.git@v0.29.0"
+# torchvision has no s390x wheel: build the version pyproject.toml pins.
+torch_version=$(sed -n 's/^ *"torch==\([^"]*\)",$/\1/p' pyproject.toml)
+vision_version=$(sed -n 's/^ *"torchvision==\([^"]*\)",$/\1/p' pyproject.toml)
+uv pip install "torch==${torch_version}" setuptools wheel
+BUILD_VERSION="${vision_version}" uv pip install --no-build-isolation \
+    "torchvision @ git+https://github.com/pytorch/vision.git@v${vision_version}"
 
 # xgrammar's LTO link fails on s390x with GCC.
 CXXFLAGS=-fno-lto uv pip install .
 ```
-
-Keep the `torch` and `torchvision` versions in step with the pins in
-`python/pyproject_cpu.toml`.
 
 ## Launch of the Serving Engine
 
