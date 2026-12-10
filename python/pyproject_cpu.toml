@@ -24,6 +24,7 @@ dependencies = [
   "build ; platform_machine != 's390x'",
   "compressed-tensors",
   "datasets ; platform_machine != 's390x'",
+  "dill",
   "easydict",
   "einops",
   "fastapi",
