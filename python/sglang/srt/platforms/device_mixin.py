@@ -63,6 +63,7 @@ class CpuArchEnum(enum.Enum):
 
     X86 = enum.auto()
     ARM = enum.auto()
+    S390X = enum.auto()
     UNSPECIFIED = enum.auto()
 
 
@@ -269,6 +270,8 @@ class DeviceMixin:
             return CpuArchEnum.X86
         elif machine in ("arm64", "aarch64"):
             return CpuArchEnum.ARM
+        elif machine == "s390x":
+            return CpuArchEnum.S390X
         return CpuArchEnum.UNSPECIFIED
 
     def get_torch_profiler_activity_str(self) -> str:

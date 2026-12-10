@@ -1,10 +1,11 @@
-"""Install compatibility stubs needed by SGLang on Apple Silicon MPS.
+"""Install compatibility stubs needed by SGLang on Apple Silicon MPS and s390x.
 
 ``torch.mps`` lacks several APIs that ``torch.cuda`` provides (``Stream``,
 ``set_device``, ``get_device_properties``, …).  Rather than scattering
 ``hasattr`` / ``getattr`` guards throughout the codebase, we monkey-patch
 ``torch.mps`` once at startup so that generic device-agnostic code paths
-just work. Triton is also stubbed because it is unavailable on macOS.
+just work. Triton is also stubbed because it is unavailable on macOS; on
+s390x, which has no Triton build either, only the Triton stub is installed.
 """
 
 from __future__ import annotations
@@ -118,6 +119,13 @@ class _Config:
         self.num_stages = num_stages
 
 
+# Optional Triton modules that PyTorch probes with ``try: import ... except
+# ImportError``. A mock would answer the probe and turn the feature on (torch 2.15
+# reads Inductor's ``triton.tlx_mode`` default from ``triton._torchtlx_default``),
+# so these must stay missing.
+_TRITON_PROBED_MODULES = frozenset({"triton._torchtlx_default"})
+
+
 class _TritonFinder:
     """A meta-path finder that intercepts all ``import triton.*`` statements.
 
@@ -131,6 +139,8 @@ class _TritonFinder:
 
     def find_spec(self, fullname, path=None, target=None):
         """PEP 451 meta-path finder for ``triton.*`` sub-modules."""
+        if fullname in _TRITON_PROBED_MODULES:
+            return None
         if fullname == "triton" or fullname.startswith("triton."):
             if fullname in sys.modules:
                 return getattr(sys.modules[fullname], "__spec__", None)
@@ -396,7 +406,9 @@ def install_platform_stubs() -> None:
     if _platform_stubs_installed:
         return
 
-    if sys.platform != "darwin" or platform.machine() != "arm64":
+    is_s390x = platform.machine() == "s390x"
+    is_apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
+    if not (is_s390x or is_apple_silicon):
         return
 
     try:
@@ -404,7 +416,7 @@ def install_platform_stubs() -> None:
     except ImportError:
         return
 
-    if not torch.backends.mps.is_available():
+    if is_apple_silicon and not torch.backends.mps.is_available():
         return
 
     if "triton" not in sys.modules and importlib.util.find_spec("triton") is None:
@@ -515,6 +527,10 @@ def install_platform_stubs() -> None:
 
         compiler.GPUTarget = _GPUTarget
         backends.compiler = compiler
+
+    if is_s390x:
+        _platform_stubs_installed = True
+        return
 
     mps = torch.mps
     # Only patch attributes that are actually missing

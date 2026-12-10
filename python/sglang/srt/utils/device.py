@@ -49,6 +49,7 @@ __all__ = [
     "is_mlu",
     "is_host_cpu_x86",
     "is_host_cpu_arm64",
+    "is_host_cpu_s390x",
     "is_cpu",
     "is_musa",
     "is_mps",
@@ -205,6 +206,13 @@ _IS_HOST_CPU_ARM64 = (
 )
 
 
+_IS_HOST_CPU_S390X = (
+    platform.machine().lower() == "s390x"
+    and hasattr(torch, "cpu")
+    and torch.cpu.is_available()
+)
+
+
 @lru_cache(maxsize=1)
 def is_host_cpu_x86() -> bool:
     return _IS_HOST_CPU_X86
@@ -212,6 +220,10 @@ def is_host_cpu_x86() -> bool:
 
 def is_host_cpu_arm64() -> bool:
     return _IS_HOST_CPU_ARM64
+
+
+def is_host_cpu_s390x() -> bool:
+    return _IS_HOST_CPU_S390X
 
 
 @lru_cache(maxsize=1)
@@ -1546,7 +1558,9 @@ def get_physical_cpus_by_numa_or_block():
     cpu_info = parse_lscpu_topology()
     n_nodes = len({node for _, _, _, node, _ in cpu_info})
     n_blocks = len({block for _, _, _, _, block in cpu_info})
-    use_block = n_blocks > n_nodes
+    # lscpu on s390x lists no shared L3 per CPU, so the last cache index is a
+    # per-core L2 and would make every core its own block.
+    use_block = n_blocks > n_nodes and not is_host_cpu_s390x()
     physical_by_group = defaultdict(dict)
 
     for cpu, core, socket_id, node, block in cpu_info:

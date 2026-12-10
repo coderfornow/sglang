@@ -34,8 +34,21 @@ class TestServerArgsCPUBackend(CustomTestCase):
         )
         self.assertEqual(resolution_result(server_args, "sampling_backend"), "pytorch")
 
+    @patch("sglang.srt.arg_groups.platform_hook.is_host_cpu_s390x", return_value=True)
     @patch("sglang.srt.arg_groups.platform_hook.is_host_cpu_arm64", return_value=False)
-    def test_x86_cpu_defaults_to_intel_amx(self, _mock_is_arm64):
+    def test_s390x_cpu_defaults_to_torch_native(self, _mock_is_arm64, _mock_is_s390x):
+        server_args = self._make_server_args()
+
+        handle_cpu_backends(server_args)
+
+        self.assertEqual(
+            resolution_result(server_args, "attention_backend"), "torch_native"
+        )
+        self.assertEqual(resolution_result(server_args, "sampling_backend"), "pytorch")
+
+    @patch("sglang.srt.arg_groups.platform_hook.is_host_cpu_s390x", return_value=False)
+    @patch("sglang.srt.arg_groups.platform_hook.is_host_cpu_arm64", return_value=False)
+    def test_x86_cpu_defaults_to_intel_amx(self, _mock_is_arm64, _mock_is_s390x):
         server_args = self._make_server_args()
 
         handle_cpu_backends(server_args)
