@@ -23,7 +23,7 @@ dependencies = [
   "blobfile==3.0.0",
   "build",
   "compressed-tensors",
-  "datasets",
+  "datasets ; platform_machine != 's390x'",
   "easydict",
   "einops",
   "fastapi",

@@ -39,10 +39,9 @@ Podman works the same way: replace `docker` with `podman`.
 Several dependencies publish no s390x wheel and are built from source, so
 the host needs a C/C++ toolchain, CMake, Rust, and the OpenSSL, libjpeg,
 libpng, libxml2, libxslt and libsndfile development packages. The s390x `torch`
-wheel also needs the system OpenBLAS library. `pyarrow` has no s390x wheel
-either and its source build needs Apache Arrow C++ of the same version; the
+wheel also needs the system OpenBLAS library. The
 [Dockerfile](https://github.com/sgl-project/sglang/blob/main/docker/s390x.Dockerfile)
-shows how to build both, and lists the Ubuntu packages.
+lists the Ubuntu packages.
 
 ```bash Command
 uv venv --python 3.12
@@ -89,5 +88,8 @@ The attention backend defaults to `torch_native` on s390x.
   not pinned to cores, so ranks share the whole CPU.
 - torchaudio has no s390x wheel and is not installed, so models that need it,
   such as MiDashengLM, are not available.
+- `datasets` is not installed, because its `pyarrow` dependency has no s390x
+  wheel. Benchmark and eval datasets that load from the Hugging Face Hub, such
+  as `bench_serving --dataset-name mmmu`, need it installed separately.
 - SGLang Diffusion (the `diffusion` extra) is not supported.
 - HiCache's native hash is little-endian only.

@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import List, Optional
 
 import pybase64
-from datasets import load_dataset
 from transformers import AutoProcessor, AutoTokenizer
 
 from sglang.benchmark.datasets.common import BaseDataset, DatasetRow
@@ -45,6 +44,8 @@ def sample_mmmu_requests(
     random_sample: bool = True,
 ) -> List[DatasetRow]:
     """Sample requests from the MMMU dataset using HuggingFace datasets."""
+    from datasets import load_dataset
+
     print("Loading MMMU dataset from HuggingFace...")
 
     try:
