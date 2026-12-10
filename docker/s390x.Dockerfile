@@ -1,5 +1,3 @@
-# SGLang CPU image for IBM Z (s390x). Build on an s390x host:
-#   docker build -f docker/s390x.Dockerfile -t sglang-cpu:s390x .
 FROM ubuntu:24.04
 
 ARG SGLANG_REPO=https://github.com/sgl-project/sglang.git
@@ -31,7 +29,8 @@ RUN apt-get update && \
     numactl && \
     rm -rf /var/lib/apt/lists/*
 
-# Rust compiles the sdists of Rust-based dependencies (e.g. orjson) with no s390x wheel.
+# Rust compiles the sdists of Rust-based dependencies (e.g. orjson) with no s390x wheel;
+# it is removed once sglang is installed.
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:$PATH
@@ -50,11 +49,11 @@ ENV VIRTUAL_ENV=/opt/.venv \
     PATH="/opt/.venv/bin:$PATH"
 # Only resolve PyTorch packages from the CPU wheel index.
 ENV UV_TORCH_BACKEND=cpu
-# grpcio's bundled BoringSSL has no s390x target.
+# BoringSSL has no s390x target (grpc/grpc#27881); drop once grpcio ships s390x wheels.
 ENV GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=1
 
 # torchvision has no s390x wheel: build the version pyproject_cpu.toml pins against its torch.
-# xgrammar builds with -flto=auto -Werror, and GCC's LTO link fails -Werror=odr on s390x.
+# xgrammar's LTO link fails -Werror=odr with GCC on s390x; drop once xgrammar ships s390x wheels.
 WORKDIR /sgl-workspace
 RUN git clone "${SGLANG_REPO}" sglang && \
     cd sglang && \
@@ -68,6 +67,7 @@ RUN git clone "${SGLANG_REPO}" sglang && \
     BUILD_VERSION="${vision_version}" uv pip install --no-build-isolation --no-deps \
         "torchvision @ git+https://github.com/pytorch/vision.git@v${vision_version}" && \
     CXXFLAGS=-fno-lto uv pip install . && \
+    rustup self uninstall -y && \
     rm -rf /root/.cache
 
 RUN echo 'source /opt/.venv/bin/activate' >> /root/.bashrc

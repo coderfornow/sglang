@@ -47,7 +47,7 @@ lists the Ubuntu packages.
 uv venv --python 3.12
 source .venv/bin/activate
 export UV_TORCH_BACKEND=cpu
-# grpcio's bundled BoringSSL has no s390x target.
+# BoringSSL has no s390x target (grpc/grpc#27881); unneeded once grpcio ships s390x wheels.
 export GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=1
 
 git clone https://github.com/sgl-project/sglang.git
@@ -61,7 +61,7 @@ uv pip install "torch==${torch_version}" setuptools wheel
 BUILD_VERSION="${vision_version}" uv pip install --no-build-isolation --no-deps \
     "torchvision @ git+https://github.com/pytorch/vision.git@v${vision_version}"
 
-# xgrammar's LTO link fails on s390x with GCC.
+# xgrammar's LTO link fails on s390x with GCC; unneeded once xgrammar ships s390x wheels.
 CXXFLAGS=-fno-lto uv pip install .
 ```
 
