@@ -1,5 +1,6 @@
 """SGLang public API."""
 
+import importlib.util as _importlib_util
 import platform as _platform
 import sys as _sys
 
@@ -29,6 +30,11 @@ if _sys.platform == "darwin" and _platform.machine() == "arm64":
     from sglang._platform_stubs import install_platform_stubs as _install_platform_stubs
 
     _install_platform_stubs()
+elif _importlib_util.find_spec("triton") is None:
+    # No Triton build for this architecture (e.g. s390x, ppc64le).
+    from sglang._platform_stubs import install_triton_stub as _install_triton_stub
+
+    _install_triton_stub()
 
 from sglang._lazy_import import LazyImport
 from sglang.lang.api import (

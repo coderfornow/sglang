@@ -387,6 +387,130 @@ def _patch_non_blocking() -> None:
     torch.Tensor.copy_ = _patched_copy_
 
 
+_triton_stub_installed = False
+
+
+def install_triton_stub() -> None:
+    """Make ``import triton`` succeed on a host with no Triton build.
+
+    Torch still reports no Triton, so no Triton kernel is dispatched.
+    """
+    global _triton_stub_installed
+    if _triton_stub_installed:
+        return
+    _triton_stub_installed = True
+    if "triton" in sys.modules or importlib.util.find_spec("triton") is not None:
+        return
+
+    # Register the meta-path finder first so later ``import triton.X``
+    # statements are handled by the stub.
+    sys.meta_path.insert(0, _TritonFinder())
+
+    triton = _make_mock("triton")
+    triton.__version__ = "3.0.0"
+    triton.cdiv = _cdiv
+    triton.next_power_of_2 = _next_power_of_2
+    triton.Config = _Config
+
+    # triton.language (commonly imported as ``tl``)
+    tl = _make_mock("triton.language")
+
+    class _constexpr:
+        """Stand-in for ``tl.constexpr`` as an annotation and value wrapper."""
+
+        def __init__(self, value=None):
+            self.value = value
+
+        def __repr__(self):
+            return f"constexpr({self.value!r})"
+
+    tl.constexpr = _constexpr
+    triton.language = tl
+
+    # triton.language.extra.libdevice
+    extra = _make_mock("triton.language.extra")
+    tl.extra = extra
+    libdevice = _make_mock("triton.language.extra.libdevice")
+    extra.libdevice = libdevice
+
+    # triton.runtime.jit (JITFunction is used in isinstance checks)
+    runtime = _make_mock("triton.runtime")
+    triton.runtime = runtime
+    jit_mod = _make_mock("triton.runtime.jit")
+
+    class _JITFunction:
+        """Dummy type for ``triton.runtime.jit.JITFunction`` checks."""
+
+        pass
+
+    class _KernelInterface(_StubBase):
+        pass
+
+    jit_mod.JITFunction = _JITFunction
+    jit_mod.KernelInterface = _KernelInterface
+    runtime.jit = jit_mod
+
+    cache_mod = _make_mock("triton.runtime.cache")
+    cache_mod.triton_key = _triton_key
+    runtime.cache = cache_mod
+
+    # Torch 2.13 imports these as classes while initializing Inductor, even on
+    # MPS where no Triton kernel is compiled. Define them explicitly so the
+    # catch-all meta-path finder does not materialize class names as modules.
+    autotuner = _make_mock("triton.runtime.autotuner")
+
+    class _OutOfResources(Exception):
+        pass
+
+    class _PTXASError(Exception):
+        pass
+
+    autotuner.OutOfResources = _OutOfResources
+    autotuner.PTXASError = _PTXASError
+    runtime.autotuner = autotuner
+
+    compiler_root = _make_mock("triton.compiler")
+
+    class _CompiledKernel(_StubBase):
+        pass
+
+    compiler_root.CompiledKernel = _CompiledKernel
+    compiler_impl = _make_mock("triton.compiler.compiler")
+
+    class _ASTSource(_StubBase):
+        pass
+
+    compiler_impl.ASTSource = _ASTSource
+    compiler_impl.triton_key = _triton_key
+    compiler_root.compiler = compiler_impl
+    triton.compiler = compiler_root
+
+    # triton.runtime.driver
+    driver = _make_mock("triton.runtime.driver")
+    runtime.driver = driver
+
+    # triton.testing
+    testing = _make_mock("triton.testing")
+    triton.testing = testing
+
+    # triton.tools / triton.tools.tensor_descriptor
+    tools = _make_mock("triton.tools")
+    triton.tools = tools
+    td = _make_mock("triton.tools.tensor_descriptor")
+    tools.tensor_descriptor = td
+
+    # triton.backends / triton.backends.compiler
+    backends = _make_mock("triton.backends")
+    triton.backends = backends
+    compiler = _make_mock("triton.backends.compiler")
+
+    class _GPUTarget(_StubBase):
+        pass
+
+    compiler.GPUTarget = _GPUTarget
+    backends.compiler = compiler
+
+
 _platform_stubs_installed = False
 
 
@@ -407,114 +531,7 @@ def install_platform_stubs() -> None:
     if not torch.backends.mps.is_available():
         return
 
-    if "triton" not in sys.modules and importlib.util.find_spec("triton") is None:
-        # Register the meta-path finder first so later ``import triton.X``
-        # statements are handled by the stub.
-        sys.meta_path.insert(0, _TritonFinder())
-
-        triton = _make_mock("triton")
-        triton.__version__ = "3.0.0"
-        triton.cdiv = _cdiv
-        triton.next_power_of_2 = _next_power_of_2
-        triton.Config = _Config
-
-        # triton.language (commonly imported as ``tl``)
-        tl = _make_mock("triton.language")
-
-        class _constexpr:
-            """Stand-in for ``tl.constexpr`` as an annotation and value wrapper."""
-
-            def __init__(self, value=None):
-                self.value = value
-
-            def __repr__(self):
-                return f"constexpr({self.value!r})"
-
-        tl.constexpr = _constexpr
-        triton.language = tl
-
-        # triton.language.extra.libdevice
-        extra = _make_mock("triton.language.extra")
-        tl.extra = extra
-        libdevice = _make_mock("triton.language.extra.libdevice")
-        extra.libdevice = libdevice
-
-        # triton.runtime.jit (JITFunction is used in isinstance checks)
-        runtime = _make_mock("triton.runtime")
-        triton.runtime = runtime
-        jit_mod = _make_mock("triton.runtime.jit")
-
-        class _JITFunction:
-            """Dummy type for ``triton.runtime.jit.JITFunction`` checks."""
-
-            pass
-
-        class _KernelInterface(_StubBase):
-            pass
-
-        jit_mod.JITFunction = _JITFunction
-        jit_mod.KernelInterface = _KernelInterface
-        runtime.jit = jit_mod
-
-        cache_mod = _make_mock("triton.runtime.cache")
-        cache_mod.triton_key = _triton_key
-        runtime.cache = cache_mod
-
-        # Torch 2.13 imports these as classes while initializing Inductor, even on
-        # MPS where no Triton kernel is compiled. Define them explicitly so the
-        # catch-all meta-path finder does not materialize class names as modules.
-        autotuner = _make_mock("triton.runtime.autotuner")
-
-        class _OutOfResources(Exception):
-            pass
-
-        class _PTXASError(Exception):
-            pass
-
-        autotuner.OutOfResources = _OutOfResources
-        autotuner.PTXASError = _PTXASError
-        runtime.autotuner = autotuner
-
-        compiler_root = _make_mock("triton.compiler")
-
-        class _CompiledKernel(_StubBase):
-            pass
-
-        compiler_root.CompiledKernel = _CompiledKernel
-        compiler_impl = _make_mock("triton.compiler.compiler")
-
-        class _ASTSource(_StubBase):
-            pass
-
-        compiler_impl.ASTSource = _ASTSource
-        compiler_impl.triton_key = _triton_key
-        compiler_root.compiler = compiler_impl
-        triton.compiler = compiler_root
-
-        # triton.runtime.driver
-        driver = _make_mock("triton.runtime.driver")
-        runtime.driver = driver
-
-        # triton.testing
-        testing = _make_mock("triton.testing")
-        triton.testing = testing
-
-        # triton.tools / triton.tools.tensor_descriptor
-        tools = _make_mock("triton.tools")
-        triton.tools = tools
-        td = _make_mock("triton.tools.tensor_descriptor")
-        tools.tensor_descriptor = td
-
-        # triton.backends / triton.backends.compiler
-        backends = _make_mock("triton.backends")
-        triton.backends = backends
-        compiler = _make_mock("triton.backends.compiler")
-
-        class _GPUTarget(_StubBase):
-            pass
-
-        compiler.GPUTarget = _GPUTarget
-        backends.compiler = compiler
+    install_triton_stub()
 
     mps = torch.mps
     # Only patch attributes that are actually missing
