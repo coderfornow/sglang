@@ -38,7 +38,8 @@ Podman works the same way: replace `docker` with `podman`.
 
 Several dependencies publish no s390x wheel and are built from source, so
 the host needs a C/C++ toolchain, CMake, Rust, and the OpenSSL, libjpeg,
-libpng and libsndfile development packages. The
+libpng and libsndfile development packages. The s390x `torch` wheel also
+needs the system OpenBLAS library. The
 [Dockerfile](https://github.com/sgl-project/sglang/blob/main/docker/s390x.Dockerfile)
 lists the Ubuntu packages.
 

@@ -8,6 +8,7 @@ ARG VER_SGLANG=main
 
 # Several dependencies ship no s390x wheel and build from source here:
 # libssl-dev for grpcio, libjpeg-dev and libpng-dev for torchvision.
+# The s390x torch wheel links the system OpenBLAS (libopenblas0).
 RUN apt-get update && \
     apt-get full-upgrade -y && \
     DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
@@ -27,6 +28,7 @@ RUN apt-get update && \
     libpng-dev \
     libsndfile1 \
     libnuma-dev \
+    libopenblas0 \
     numactl && \
     rm -rf /var/lib/apt/lists/*
 
