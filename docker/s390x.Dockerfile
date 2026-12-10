@@ -64,8 +64,8 @@ RUN git clone "${SGLANG_REPO}" sglang && \
     cp pyproject_cpu.toml pyproject.toml && \
     torch_version=$(sed -n 's/^ *"torch==\([^"]*\)",$/\1/p' pyproject.toml) && \
     vision_version=$(sed -n 's/^ *"torchvision==\([^"]*\)",$/\1/p' pyproject.toml) && \
-    uv pip install "torch==${torch_version}" numpy setuptools wheel && \
-    BUILD_VERSION="${vision_version}" uv pip install --no-build-isolation \
+    uv pip install "torch==${torch_version}" setuptools wheel && \
+    BUILD_VERSION="${vision_version}" uv pip install --no-build-isolation --no-deps \
         "torchvision @ git+https://github.com/pytorch/vision.git@v${vision_version}" && \
     CXXFLAGS=-fno-lto uv pip install . && \
     rm -rf /root/.cache
