@@ -44,6 +44,9 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
     mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/ && \
     uv venv --python 3.12
 
+# Activate the venv through ENV so podman's default OCI format, which ignores SHELL, works too.
+ENV VIRTUAL_ENV=/opt/.venv \
+    PATH="/opt/.venv/bin:$PATH"
 # Only resolve PyTorch packages from the CPU wheel index.
 ENV UV_TORCH_BACKEND=cpu
 # grpcio's bundled BoringSSL has no s390x target.
@@ -52,8 +55,7 @@ ENV GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=1
 # torchvision has no s390x wheel: build the version pyproject_cpu.toml pins against its torch.
 # xgrammar builds with -flto=auto -Werror, and GCC's LTO link fails -Werror=odr on s390x.
 WORKDIR /sgl-workspace
-RUN source /opt/.venv/bin/activate && \
-    git clone "${SGLANG_REPO}" sglang && \
+RUN git clone "${SGLANG_REPO}" sglang && \
     cd sglang && \
     git fetch origin "${VER_SGLANG}" && \
     git checkout --detach FETCH_HEAD && \
@@ -67,7 +69,6 @@ RUN source /opt/.venv/bin/activate && \
     CXXFLAGS=-fno-lto uv pip install . && \
     rm -rf /root/.cache
 
-ENV PATH="/opt/.venv/bin:$PATH"
 RUN echo 'source /opt/.venv/bin/activate' >> /root/.bashrc
 
 WORKDIR /sgl-workspace/sglang
