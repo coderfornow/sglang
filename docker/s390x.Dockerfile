@@ -3,21 +3,23 @@ FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2 AS base
 ARG SGLANG_REPO=https://github.com/sgl-project/sglang.git
 ARG VER_SGLANG=main
 
-# GCC 14 (the RHEL 10 default) is needed: GCC 13 rejects torch's s390x vector header,
-# which torch.compile builds against. The s390x torch wheel links libopenblas.so.0 (openblas-serial).
+# Runtime packages only; build tools go in the stages below.
+# GCC 14 (the RHEL 10 default) and the openssl CLI are needed by torch.compile: GCC 13 rejects
+# torch's s390x vector header. The s390x torch wheel links libopenblas.so.0 (openblas-serial).
+# libjpeg-turbo, libpng and libxslt are loaded by the pillow, torchvision and lxml builds below.
 RUN microdnf install -y --nodocs \
-    cmake \
     findutils \
     gcc \
     gcc-c++ \
     git-core \
     gzip \
+    libjpeg-turbo \
+    libpng \
     libsndfile \
-    make \
+    libxslt \
     numactl \
     openblas-serial \
-    openssl-devel \
-    pkgconf-pkg-config \
+    openssl \
     tar \
     which && \
     microdnf clean all
@@ -33,8 +35,6 @@ ENV VIRTUAL_ENV=/opt/.venv \
     PATH="/opt/.venv/bin:$PATH"
 # Only resolve PyTorch packages from the CPU wheel index.
 ENV UV_TORCH_BACKEND=cpu
-# BoringSSL has no s390x target (grpc/grpc#27881); drop once grpcio ships s390x wheels.
-ENV GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=1
 
 WORKDIR /sgl-workspace
 RUN git clone "${SGLANG_REPO}" sglang && \
@@ -54,12 +54,61 @@ RUN cd /sgl-workspace/sglang/python && \
     cd /tmp/vision && \
     BUILD_VERSION="${vision_version}" uv build --wheel --no-build-isolation --out-dir /wheels .
 
-FROM base
-RUN --mount=type=bind,from=torchvision,source=/wheels,target=/wheels \
+# pyarrow (required by datasets) has no s390x wheel and its sdist needs Arrow C++:
+# build Arrow C++ and a pyarrow wheel that bundles it.
+FROM base AS pyarrow
+ARG PYARROW_VERSION=26.0.1
+RUN microdnf install -y --nodocs cmake ninja-build && \
+    microdnf clean all
+RUN git clone --depth 1 --branch "apache-arrow-${PYARROW_VERSION}" https://github.com/apache/arrow.git /tmp/arrow && \
+    cmake -S /tmp/arrow/cpp -B /tmp/arrow/cpp/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/arrow \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DARROW_DEPENDENCY_SOURCE=BUNDLED \
+        -DARROW_BUILD_STATIC=OFF \
+        -DARROW_COMPUTE=ON \
+        -DARROW_CSV=ON \
+        -DARROW_DATASET=ON \
+        -DARROW_FILESYSTEM=ON \
+        -DARROW_JSON=ON \
+        -DARROW_PARQUET=ON \
+        -DARROW_WITH_LZ4=ON \
+        -DARROW_WITH_SNAPPY=ON \
+        -DARROW_WITH_ZLIB=ON \
+        -DARROW_WITH_ZSTD=ON && \
+    cmake --build /tmp/arrow/cpp/build --target install && \
+    cd /tmp/arrow/python && \
+    CMAKE_PREFIX_PATH=/opt/arrow PYARROW_BUNDLE_ARROW_CPP=ON SETUPTOOLS_SCM_PRETEND_VERSION="${PYARROW_VERSION}" \
+        uv build --wheel --out-dir /wheels .
+
+# Builds the venv. Several dependencies have no s390x wheel and build from source here:
+# Rust (tiktoken, orjson, outlines-core, llguidance, openai-harmony, cryptography),
+# Fortran and OpenBLAS (scipy), libxml2/libxslt (lxml), libjpeg and zlib (pillow), OpenSSL (grpcio).
+FROM base AS build
+RUN microdnf install -y --nodocs \
+    cargo \
+    cmake \
+    gcc-gfortran \
+    libjpeg-turbo-devel \
+    libxml2-devel \
+    libxslt-devel \
+    make \
+    openblas-devel \
+    openssl-devel \
+    pkgconf-pkg-config \
+    zlib-ng-compat-devel && \
+    microdnf clean all
+# BoringSSL has no s390x target (grpc/grpc#27881); drop once grpcio ships s390x wheels.
+ENV GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=1
+RUN --mount=type=bind,from=torchvision,source=/wheels,target=/wheels/torchvision \
+    --mount=type=bind,from=pyarrow,source=/wheels,target=/wheels/pyarrow \
     cd /sgl-workspace/sglang/python && \
     cp pyproject_cpu.toml pyproject.toml && \
-    uv pip install /wheels/torchvision-*.whl . && \
-    rm -rf /root/.cache
+    uv pip install /wheels/torchvision/torchvision-*.whl /wheels/pyarrow/pyarrow-*.whl .
+
+FROM base
+COPY --from=build /opt/.venv /opt/.venv
 
 RUN echo 'source /opt/.venv/bin/activate' >> /root/.bashrc
 
