@@ -101,6 +101,9 @@ RUN microdnf install -y --nodocs \
     microdnf clean all
 # BoringSSL has no s390x target (grpc/grpc#27881); drop once grpcio ships s390x wheels.
 ENV GRPC_PYTHON_BUILD_SYSTEM_OPENSSL=1
+# xgrammar 0.2.9 fails its GCC 14 LTO link against apache-tvm-ffi 0.1.16 (mlc-ai/xgrammar#1060);
+# drop once xgrammar is past 0.2.9.
+ENV CXXFLAGS=-fno-lto
 RUN --mount=type=bind,from=torchvision,source=/wheels,target=/wheels/torchvision \
     --mount=type=bind,from=pyarrow,source=/wheels,target=/wheels/pyarrow \
     cd /sgl-workspace/sglang/python && \
