@@ -6,6 +6,7 @@ ARG VER_SGLANG=main
 # GCC 14 (the RHEL 10 default) is needed: GCC 13 rejects torch's s390x vector header,
 # which torch.compile builds against. The s390x torch wheel links libopenblas.so.0 (openblas-serial).
 RUN microdnf install -y --nodocs \
+    cmake \
     findutils \
     gcc \
     gcc-c++ \
