@@ -44,7 +44,7 @@ RUN git clone "${SGLANG_REPO}" sglang && \
 
 # torchvision has no s390x wheel: build the version pyproject_cpu.toml pins, against its torch.
 FROM base AS torchvision
-RUN microdnf install -y --nodocs libjpeg-turbo-devel libpng-devel && \
+RUN microdnf install -y --nodocs libjpeg-turbo-devel libpng-devel ninja-build && \
     microdnf clean all
 RUN cd /sgl-workspace/sglang/python && \
     torch_version=$(sed -n 's/^ *"torch==\([^"]*\)",$/\1/p' pyproject_cpu.toml) && \
@@ -58,7 +58,7 @@ RUN cd /sgl-workspace/sglang/python && \
 # build Arrow C++ and a pyarrow wheel that bundles it.
 FROM base AS pyarrow
 ARG PYARROW_VERSION=26.0.1
-RUN microdnf install -y --nodocs cmake ninja-build && \
+RUN microdnf install -y --nodocs cargo cmake ninja-build && \
     microdnf clean all
 RUN git clone --depth 1 --branch "apache-arrow-${PYARROW_VERSION}" https://github.com/apache/arrow.git /tmp/arrow && \
     cmake -S /tmp/arrow/cpp -B /tmp/arrow/cpp/build -G Ninja \
@@ -79,7 +79,7 @@ RUN git clone --depth 1 --branch "apache-arrow-${PYARROW_VERSION}" https://githu
         -DARROW_WITH_ZSTD=ON && \
     cmake --build /tmp/arrow/cpp/build --target install && \
     cd /tmp/arrow/python && \
-    CMAKE_PREFIX_PATH=/opt/arrow PYARROW_BUNDLE_ARROW_CPP=ON SETUPTOOLS_SCM_PRETEND_VERSION="${PYARROW_VERSION}" \
+    CMAKE_PREFIX_PATH=/opt/arrow PYARROW_BUNDLE_ARROW_CPP=ON SETUPTOOLS_SCM_PRETEND_VERSION_FOR_PYARROW="${PYARROW_VERSION}" \
         uv build --wheel --out-dir /wheels .
 
 # Builds the venv. Several dependencies have no s390x wheel and build from source here:
