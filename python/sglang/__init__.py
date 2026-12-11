@@ -25,7 +25,9 @@ if _is_hip():
 
     _clear_inherited_rocprofiler_registration()
 
-if _sys.platform == "darwin" and _platform.machine() == "arm64":
+if (
+    _sys.platform == "darwin" and _platform.machine() == "arm64"
+) or _platform.machine() == "s390x":
     from sglang._platform_stubs import install_platform_stubs as _install_platform_stubs
 
     _install_platform_stubs()

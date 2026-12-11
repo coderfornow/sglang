@@ -49,6 +49,7 @@ __all__ = [
     "is_mlu",
     "is_host_cpu_x86",
     "is_host_cpu_arm64",
+    "is_host_cpu_s390x",
     "is_cpu",
     "is_musa",
     "is_mps",
@@ -205,6 +206,13 @@ _IS_HOST_CPU_ARM64 = (
 )
 
 
+_IS_HOST_CPU_S390X = (
+    platform.machine().lower() == "s390x"
+    and hasattr(torch, "cpu")
+    and torch.cpu.is_available()
+)
+
+
 @lru_cache(maxsize=1)
 def is_host_cpu_x86() -> bool:
     return _IS_HOST_CPU_X86
@@ -212,6 +220,10 @@ def is_host_cpu_x86() -> bool:
 
 def is_host_cpu_arm64() -> bool:
     return _IS_HOST_CPU_ARM64
+
+
+def is_host_cpu_s390x() -> bool:
+    return _IS_HOST_CPU_S390X
 
 
 @lru_cache(maxsize=1)
