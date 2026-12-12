@@ -3,6 +3,10 @@
 #include "vec.h"
 #include "vec_pack.h"
 
+#if defined(__s390x__)
+#include "s390x/decode_vxe.h"
+#endif
+
 namespace {
 
 // [NOTE] TODO list for this kernel:
@@ -496,6 +500,29 @@ struct tinygemm_kernel_nt<at::Half, at::Half, index_t, BLOCK_M, BLOCK_N> {
 };
 #endif
 
+#if defined(__s390x__)
+template <typename index_t, int BLOCK_M, int BLOCK_N>
+struct tinygemm_kernel_nt<at::BFloat16, at::BFloat16, index_t, BLOCK_M, BLOCK_N> {
+  static inline void apply(
+      const at::BFloat16* __restrict__ A,
+      const at::BFloat16* __restrict__ B,
+      const float* __restrict__ B_scale,
+      float* __restrict__ C,
+      const index_t* __restrict__ indices,
+      float scale,
+      int64_t lda,
+      int64_t ldb,
+      int64_t ldc,
+      int64_t K,
+      int64_t max_tokens) {
+    for (int n = 0; n < BLOCK_N; ++n) {
+      TORCH_CHECK(indices[n] < max_tokens, "token index out of scope!");
+    }
+    s390x::decode_vxe::qk_tile<BLOCK_M, BLOCK_N>(A, B, C, indices, scale, lda, ldb, ldc, K);
+  }
+};
+#endif
+
 #define LAUNCH_TINYGEMM_KERNEL_NT(MB_SIZE, NB_SIZE)                         \
   tinygemm_kernel_nt<scalar_t, packed_t, index_t, MB_SIZE, NB_SIZE>::apply( \
       A + mb_start * lda,                                                   \
@@ -808,6 +835,29 @@ struct tinygemm_kernel_nn<at::Half, index_t, BLOCK_M, BLOCK_N> {
       _mm512_storeu_ps(C + row * ldc + col * 16, vc[i]);
     };
     Unroll<ROWS * COLS>{}(storec);
+  }
+};
+#endif
+
+#if defined(__s390x__)
+template <typename index_t, int BLOCK_M, int BLOCK_N>
+struct tinygemm_kernel_nn<at::BFloat16, index_t, BLOCK_M, BLOCK_N> {
+  static inline void apply(
+      const float* __restrict__ A,
+      const at::BFloat16* __restrict__ B,
+      const float* __restrict__ B_scale,
+      float* __restrict__ C,
+      const index_t* __restrict__ indices,
+      const float* __restrict__ scale,
+      int64_t lda,
+      int64_t ldb,
+      int64_t ldc,
+      int64_t K,
+      int64_t max_tokens) {
+    for (int64_t k = 0; k < K; ++k) {
+      TORCH_CHECK(indices[k] < max_tokens, "token index out of scope!");
+    }
+    s390x::decode_vxe::pv_tile<BLOCK_M, BLOCK_N>(A, B, C, indices, scale, lda, ldb, ldc, K);
   }
 };
 #endif
@@ -1527,7 +1577,7 @@ void decode_attention_mla_kernel_impl(
             /* ld_dst1 */ head_size_v);
 
         // calculate s_i <- Q @ K
-        at::native::cpublas::brgemm(
+        attn_brgemm(
             /* M     */ h_size,
             /* N     */ n_size,
             /* K     */ head_size,
@@ -1577,7 +1627,7 @@ void decode_attention_mla_kernel_impl(
         }
 
         // calculate V' <- s_delta @ V + V'
-        at::native::cpublas::brgemm(
+        attn_brgemm(
             /* M     */ h_size,
             /* N     */ head_size_v,
             /* K     */ padded_n_size,  // n_size
@@ -1607,7 +1657,7 @@ void decode_attention_mla_kernel_impl(
       // move to the next index
       data_index_step(bs, batches, block_id, num_blocks, kv_id, num_kv_splits);
     }
-    at::native::cpublas::brgemm_release();
+    attn_brgemm_release();
   });
 
   decode_accumulate_kv_splits(

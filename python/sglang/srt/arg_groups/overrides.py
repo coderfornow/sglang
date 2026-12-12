@@ -70,6 +70,7 @@ from sglang.srt.runtime_context import (
     num_dp_ranks_of,
 )
 from sglang.srt.utils.device import (
+    cpu_has_vxe_gemm_support,
     is_confidential_compute,
     is_fi_a2a_supported,
     is_gfx95_supported,
@@ -1626,6 +1627,8 @@ def _attention_backend_platform_fallbacks(view: Any) -> dict:
         view.attention_backend == "intel_amx"
         and view.device == "cpu"
         and not get_platform().has_amx
+        # s390x runs the same sgl_kernel attention ops on VXE.
+        and not cpu_has_vxe_gemm_support()
     ):
         logger.warning(
             "The current platform does not support Intel AMX, will fallback to torch_native backend."

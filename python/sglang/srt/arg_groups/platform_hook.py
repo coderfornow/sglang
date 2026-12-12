@@ -25,7 +25,11 @@ from sglang.srt.environ import envs
 from sglang.srt.hardware_backend.mlx.runtime import use_mlx
 from sglang.srt.model_executor.cuda_graph_config import Backend, Phase, with_phase
 from sglang.srt.runtime_context import get_platform
-from sglang.srt.utils.device import is_host_cpu_arm64, is_host_cpu_s390x
+from sglang.srt.utils.device import (
+    cpu_has_vxe_gemm_support,
+    is_host_cpu_arm64,
+    is_host_cpu_s390x,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -490,7 +494,16 @@ def handle_cpu_backends(server_args: Any):
                 "_handle_cpu_backends",
                 attention_backend=(
                     "torch_native"
-                    if is_host_cpu_arm64() or is_host_cpu_s390x()
+                    if is_host_cpu_arm64()
+                    # s390x runs the sgl_kernel attention ops on VXE once they are built;
+                    # they cover bf16/fp16 only, so an explicit fp32 run stays native.
+                    or (
+                        is_host_cpu_s390x()
+                        and (
+                            not cpu_has_vxe_gemm_support()
+                            or cfg.dtype in ("float32", "float")
+                        )
+                    )
                     else "intel_amx"
                 ),
             )
