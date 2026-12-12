@@ -384,7 +384,7 @@ at::Tensor int8_scaled_mm_with_quant(
     at::ScalarType out_dtype,
     bool is_vnni);
 
-#if !defined(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)
+#if !defined(SGLANG_CPU_SKIP_X86_ONLY_OPS)
 // int4 gemm
 at::Tensor int4_scaled_mm_cpu(
     at::Tensor& x, at::Tensor& w, at::Tensor& w_zeros, at::Tensor& w_scales, std::optional<at::Tensor> bias);
@@ -436,7 +436,7 @@ at::Tensor fused_experts_cpu(
     bool is_vnni,
     const std::optional<std::string>& activation);
 
-#if !defined(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)
+#if !defined(SGLANG_CPU_SKIP_X86_ONLY_OPS)
 at::Tensor shared_expert_cpu(
     at::Tensor& hidden_states,
     at::Tensor& w1,
@@ -929,7 +929,7 @@ TORCH_LIBRARY_FRAGMENT(sgl_kernel, m) {
   m.def("mxfp8_group_quantize_cpu(Tensor input) -> (Tensor, Tensor)");
   m.impl("mxfp8_group_quantize_cpu", torch::kCPU, &mxfp8_group_quantize_cpu);
 
-#if !defined(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)
+#if !defined(SGLANG_CPU_SKIP_X86_ONLY_OPS)
   m.def("per_token_quant_fp8_cpu(Tensor input) -> (Tensor, Tensor)");
   m.impl("per_token_quant_fp8_cpu", torch::kCPU, &per_token_quant_fp8_cpu);
 #endif
@@ -960,7 +960,7 @@ TORCH_LIBRARY_FRAGMENT(sgl_kernel, m) {
       "is_vnni) -> Tensor");
   m.impl("int8_scaled_mm_with_quant", torch::kCPU, &int8_scaled_mm_with_quant);
 
-#if !defined(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)
+#if !defined(SGLANG_CPU_SKIP_X86_ONLY_OPS)
   // int4 gemm
   m.def("int4_scaled_mm_cpu(Tensor x, Tensor w, Tensor w_zeros, Tensor w_scales, Tensor? bias) -> Tensor");
   m.impl("int4_scaled_mm_cpu", torch::kCPU, &int4_scaled_mm_cpu);
@@ -995,7 +995,7 @@ TORCH_LIBRARY_FRAGMENT(sgl_kernel, m) {
       "limit, bool is_vnni, str? activation=None) -> Tensor");
   m.impl("fused_experts_cpu", torch::kCPU, &fused_experts_cpu);
 
-#if !defined(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)
+#if !defined(SGLANG_CPU_SKIP_X86_ONLY_OPS)
   // weight absorption
   m.def(
       "qkv_proj_with_rope(Tensor hidden_states, Tensor q_a_proj_weight, Tensor q_b_proj_weight, Tensor "

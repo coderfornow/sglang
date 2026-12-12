@@ -664,6 +664,11 @@ at::Tensor convert_scale_packed(at::Tensor& scale) {
 //
 at::Tensor
 weight_packed_linear(at::Tensor& mat1, at::Tensor& mat2, const std::optional<at::Tensor>& bias, bool is_vnni) {
+#if defined(__s390x__)
+  // No s390x GEMM path yet (tinygemm is AVX512-only and cpublas::brgemm needs oneDNN).
+  // Fail here: an exception thrown inside the OpenMP region would abort the process.
+  TORCH_CHECK(false, "weight_packed_linear is not implemented on s390x");
+#endif
   auto packed_w = is_vnni ? mat2 : convert_weight_packed(mat2);
   bool use_fma_gemm = false;
   if (packed_w.scalar_type() == at::kFloat) {
@@ -740,6 +745,11 @@ at::Tensor fused_linear_sigmoid_mul(
     const std::optional<at::Tensor>& bias,
     bool is_vnni,
     const at::Tensor& post_mul_mat) {
+#if defined(__s390x__)
+  // No s390x GEMM path yet (tinygemm is AVX512-only and cpublas::brgemm needs oneDNN).
+  // Fail here: an exception thrown inside the OpenMP region would abort the process.
+  TORCH_CHECK(false, "fused_linear_sigmoid_mul is not implemented on s390x");
+#endif
   auto packed_w = is_vnni ? mat2 : convert_weight_packed(mat2);
   TORCH_CHECK(packed_w.scalar_type() == at::kFloat, "fused_linear_sigmoid_mul requires packed float weight")
 
