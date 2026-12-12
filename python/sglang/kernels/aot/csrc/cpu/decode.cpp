@@ -195,17 +195,16 @@ template <typename scalar_t, int BLOCK_N>
 inline void copy_stub(scalar_t* __restrict__ out, const float* __restrict__ input) {
   static_assert(BLOCK_N % 32 == 0);
   using bVec = at::vec::Vectorized<scalar_t>;
-  using fVec = at::vec::Vectorized<float>;
 
-  constexpr int COLS = BLOCK_N / 16;
+  // Step by the real vector width: 32 lanes on AVX512, fewer on other ISAs.
+  constexpr int kVecSize = bVec::size();
+  static_assert(BLOCK_N % kVecSize == 0);
+  constexpr int COLS = BLOCK_N / kVecSize;
   auto store = [&](auto i) {
     constexpr int col = i % COLS;
-    // for COLS = 2, 4 use 512bit store
-    if constexpr (col % 2 == 0) {
-      auto [a_fvec0, a_fvec1] = load_float_vec2(input + col * 16);
-      bVec out_bvec = convert_from_float_ext<scalar_t>(a_fvec0, a_fvec1);
-      out_bvec.store(out + col * 16);
-    }
+    auto [a_fvec0, a_fvec1] = load_float_vec2(input + col * kVecSize);
+    bVec out_bvec = convert_from_float_ext<scalar_t>(a_fvec0, a_fvec1);
+    out_bvec.store(out + col * kVecSize);
   };
   Unroll<COLS>{}(store);
 }
