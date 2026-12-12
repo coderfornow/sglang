@@ -917,6 +917,10 @@ at::Tensor fp8_scaled_mm_cpu(
     const std::optional<at::Tensor>& bias,
     at::ScalarType out_dtype,
     bool is_vnni) {
+#if defined(__s390x__)
+  // convert_weight_packed returns the VXE panel layout on s390x, which this kernel cannot read.
+  TORCH_CHECK(false, __func__, " is not implemented on s390x");
+#endif
   auto packed_w = is_vnni ? mat2 : convert_weight_packed(mat2);
 
   CHECK_LAST_DIM_CONTIGUOUS_INPUT(mat1);
@@ -994,6 +998,10 @@ at::Tensor fp8_per_tensor_scaled_mm_cpu(
     const std::optional<at::Tensor>& bias,
     at::ScalarType out_dtype,
     bool is_vnni) {
+#if defined(__s390x__)
+  // convert_weight_packed returns the VXE panel layout on s390x, which this kernel cannot read.
+  TORCH_CHECK(false, __func__, " is not implemented on s390x");
+#endif
   auto packed_w = is_vnni ? mat2 : convert_weight_packed(mat2);
 
   CHECK_INPUT(mat1);

@@ -428,6 +428,10 @@ INSTANTIATE_TINYGEMM_MXFP4_TEMPLATE(at::Half);
 // scales2: [N, K / G], actual layout: [N / BLOCK_N, K / G, BLOCK_N]
 at::Tensor mxfp4_scaled_mm_cpu(
     at::Tensor& mat1, at::Tensor& mat2, at::Tensor& scales2, const std::optional<at::Tensor>& bias, bool is_vnni) {
+#if defined(__s390x__)
+  // convert_weight_packed returns the VXE panel layout on s390x, which this kernel cannot read.
+  TORCH_CHECK(false, __func__, " is not implemented on s390x");
+#endif
   auto packed_w = is_vnni ? mat2 : convert_weight_packed(mat2);
 
   CHECK_INPUT(mat1);

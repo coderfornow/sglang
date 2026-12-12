@@ -431,7 +431,7 @@ class Qwen3_5GatedDeltaNet(nn.Module):
         self._derived_weight_cache_error = None
         self._fused_input_proj_cpu_enabled = LazyValue(
             lambda: (
-                _is_cpu
+                _is_amx_available
                 and self.in_proj_qkvz._parameters.get("weight") is not None
                 and self.in_proj_ba._parameters.get("weight") is not None
                 and self.in_proj_qkvz._parameters["weight"].dtype == torch.bfloat16

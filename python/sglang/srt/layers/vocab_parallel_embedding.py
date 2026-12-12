@@ -36,8 +36,14 @@ from sglang.srt.layers.quantization.base_config import (
 )
 from sglang.srt.layers.quantization.unquant import UnquantizedEmbeddingMethod
 from sglang.srt.layers.utils.common import set_weight_attrs
-from sglang.srt.runtime_context import get_parallel
-from sglang.srt.utils import cpu_has_amx_support, get_compiler_backend, is_cpu, is_npu
+from sglang.srt.runtime_context import get_exec, get_parallel
+from sglang.srt.utils import (
+    cpu_has_amx_support,
+    cpu_has_vxe_gemm_support,
+    get_compiler_backend,
+    is_cpu,
+    is_npu,
+)
 from sglang.srt.utils.async_probe import maybe_detect_oob
 
 if TYPE_CHECKING:
@@ -46,6 +52,7 @@ if TYPE_CHECKING:
 DEFAULT_VOCAB_PADDING_SIZE = 64
 
 _is_cpu_amx_available = cpu_has_amx_support()
+_is_cpu_vxe_gemm_available = cpu_has_vxe_gemm_support()
 _is_cpu = is_cpu()
 _is_npu = is_npu()
 
@@ -606,11 +613,17 @@ class ParallelLMHead(VocabParallelEmbedding):
         self.quant_config = quant_config
 
         # We only support pack LMHead if it's not quantized.
-        if _is_cpu and _is_cpu_amx_available:
+        # The packed CPU kernels output bf16/fp16, so an fp32 LM head keeps the plain weight.
+        if (
+            _is_cpu
+            and (_is_cpu_amx_available or _is_cpu_vxe_gemm_available)
+            and not get_exec().features.enable_fp32_lm_head
+        ):
             if hasattr(self, "weight") and self.weight.dtype in [
                 torch.bfloat16,
                 torch.float16,
             ]:
+                self._unpacked_quant_method = self.quant_method
                 self.quant_method = PackWeightMethod(weight_names=["weight"])
 
         if bias:
@@ -639,3 +652,16 @@ class ParallelLMHead(VocabParallelEmbedding):
     def forward(self, input_):
         del input_
         raise RuntimeError("LMHead's weights should be used in the sampler.")
+
+
+def keep_lm_heads_unpacked_for_fp32(model: torch.nn.Module, config) -> None:
+    # The packed CPU GEMM rounds logits to bf16; a config-requested fp32 head
+    # (read only by LogitsProcessor) needs the plain weight. Run before weights load.
+    text_config = getattr(config, "get_text_config", lambda: config)()
+    if not any(getattr(c, "enable_lm_head_fp32", False) for c in (config, text_config)):
+        return
+    for module in model.modules():
+        if isinstance(module, ParallelLMHead) and isinstance(
+            module.quant_method, PackWeightMethod
+        ):
+            module.quant_method = module._unpacked_quant_method

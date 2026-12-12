@@ -138,6 +138,10 @@ void bmm_kernel_impl(
 //
 void bmm_cpu(
     at::Tensor& out, at::Tensor& mat1, at::Tensor& mat2, bool is_vnni, const std::optional<at::Tensor>& scale) {
+#if defined(__s390x__)
+  // convert_weight_packed returns the VXE panel layout on s390x, which this kernel cannot read.
+  TORCH_CHECK(false, __func__, " is not implemented on s390x");
+#endif
   auto packed_w = is_vnni ? mat2 : convert_weight_packed(mat2);
 
   // input and out could be non-contiguous

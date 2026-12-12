@@ -3,7 +3,7 @@ import logging
 import torch
 import transformers
 
-from sglang.srt.utils import cpu_has_amx_support
+from sglang.srt.utils import cpu_has_amx_support, cpu_has_vxe_gemm_support
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ def fast_preprocess_cpu(
 def amx_process_weight_after_loading(weight, is_conv=False, is_conv1d=False):
     if weight.device != torch.device("cpu"):
         return weight
-    if not cpu_has_amx_support():
+    if not (cpu_has_amx_support() or cpu_has_vxe_gemm_support()):
         return weight
     if is_conv:
         if weight.dim() == 5:
@@ -98,6 +98,8 @@ def dim_is_supported(weight):
 
 
 def dtype_is_supported(weight):
+    if cpu_has_vxe_gemm_support():
+        return weight.dtype == torch.bfloat16
     return weight.dtype in [
         torch.float16,
         torch.bfloat16,
@@ -147,8 +149,8 @@ def _amx_process_weight_after_loading(
             "len(weight_names) should be equal to len(transpose_dims)"
         )
 
-    module.use_intel_amx_backend = (
-        device == torch.device("cpu") and cpu_has_amx_support()
+    module.use_intel_amx_backend = device == torch.device("cpu") and (
+        cpu_has_amx_support() or cpu_has_vxe_gemm_support()
     )
 
     is_conv_weight = False
@@ -170,6 +172,10 @@ def _amx_process_weight_after_loading(
                 and weight_tensor.size(1) == 1
             )
             is_conv_weight = is_dim_conv_weight(weight_tensor) or is_conv1d
+            # s390x has only the linear GEMM; conv layers stay on the native path.
+            if is_conv_weight and not cpu_has_amx_support():
+                module.use_intel_amx_backend = False
+                return
             # We don't pack weight or use intel amx backend if any weight of this module has unsupported dim.
             if (
                 (not dim_is_supported(weight_tensor))
