@@ -53,6 +53,13 @@ assert isinstance(JITFunction, type)
 assert not has_triton()
 # Inductor imports Triton's heuristics module even when it compiles to C++.
 from torch._inductor.runtime.triton_heuristics import _KernelType
+# Optional Triton features that PyTorch probes by import stay off.
+try:
+    import triton._torchtlx_default  # noqa: F401
+except ImportError:
+    pass
+else:
+    raise AssertionError("the stub answered PyTorch's torchTLX probe")
 # The MPS half, which also patches Tensor.copy_, is Apple-only.
 assert torch.mps.__dict__.get("Stream") is not _platform_stubs.Stream
 

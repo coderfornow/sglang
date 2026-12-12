@@ -119,6 +119,13 @@ class _Config:
         self.num_stages = num_stages
 
 
+# Optional Triton modules that PyTorch probes with ``try: import ... except
+# ImportError``. A mock would answer the probe and turn the feature on (torch 2.15
+# reads Inductor's ``triton.tlx_mode`` default from ``triton._torchtlx_default``),
+# so these must stay missing.
+_TRITON_PROBED_MODULES = frozenset({"triton._torchtlx_default"})
+
+
 class _TritonFinder:
     """A meta-path finder that intercepts all ``import triton.*`` statements.
 
@@ -132,6 +139,8 @@ class _TritonFinder:
 
     def find_spec(self, fullname, path=None, target=None):
         """PEP 451 meta-path finder for ``triton.*`` sub-modules."""
+        if fullname in _TRITON_PROBED_MODULES:
+            return None
         if fullname == "triton" or fullname.startswith("triton."):
             if fullname in sys.modules:
                 return getattr(sys.modules[fullname], "__spec__", None)
