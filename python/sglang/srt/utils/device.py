@@ -49,6 +49,7 @@ __all__ = [
     "is_mlu",
     "is_host_cpu_x86",
     "is_host_cpu_arm64",
+    "is_host_cpu_s390x",
     "is_cpu",
     "is_musa",
     "is_mps",
@@ -69,6 +70,8 @@ __all__ = [
     "is_sm121",
     "is_amx_tile_supported",
     "cpu_has_amx_support",
+    "cpu_has_vxe_gemm_support",
+    "cpu_has_vxe_elementwise_support",
     "use_intel_amx_backend",
     "xpu_has_xmx_support",
     "is_flashinfer_available",
@@ -205,6 +208,13 @@ _IS_HOST_CPU_ARM64 = (
 )
 
 
+_IS_HOST_CPU_S390X = (
+    platform.machine().lower() == "s390x"
+    and hasattr(torch, "cpu")
+    and torch.cpu.is_available()
+)
+
+
 @lru_cache(maxsize=1)
 def is_host_cpu_x86() -> bool:
     return _IS_HOST_CPU_X86
@@ -212,6 +222,10 @@ def is_host_cpu_x86() -> bool:
 
 def is_host_cpu_arm64() -> bool:
     return _IS_HOST_CPU_ARM64
+
+
+def is_host_cpu_s390x() -> bool:
+    return _IS_HOST_CPU_S390X
 
 
 @lru_cache(maxsize=1)
@@ -402,6 +416,16 @@ except:
 
 def cpu_has_amx_support():
     return is_amx_tile_supported and _is_intel_amx_backend_available()
+
+
+def cpu_has_vxe_gemm_support():
+    # s390x routes bf16 linear layers to the VXE weight_packed_linear kernel.
+    return _IS_HOST_CPU_S390X and _is_intel_amx_backend_available()
+
+
+def cpu_has_vxe_elementwise_support():
+    # s390x runs the CPU RMSNorm, SiLU-and-mul and rotary kernels (VXE or generic).
+    return _IS_HOST_CPU_S390X and _is_intel_amx_backend_available()
 
 
 def use_intel_amx_backend(layer):
@@ -1546,7 +1570,9 @@ def get_physical_cpus_by_numa_or_block():
     cpu_info = parse_lscpu_topology()
     n_nodes = len({node for _, _, _, node, _ in cpu_info})
     n_blocks = len({block for _, _, _, _, block in cpu_info})
-    use_block = n_blocks > n_nodes
+    # lscpu on s390x lists no shared L3 per CPU, so the last cache index is a
+    # per-core L2 and would make every core its own block.
+    use_block = n_blocks > n_nodes and not is_host_cpu_s390x()
     physical_by_group = defaultdict(dict)
 
     for cpu, core, socket_id, node, block in cpu_info:

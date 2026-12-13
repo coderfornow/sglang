@@ -4,6 +4,10 @@
 #include "common.h"
 #include "vec.h"
 
+#if defined(__s390x__)
+#include "s390x/brgemm_vxe.h"
+#endif
+
 // amx-bf16
 #define TILE_M 16
 #define TILE_N 16
@@ -42,6 +46,33 @@ inline bool can_use_brgemm<uint8_t>(int M) {
 template <>
 inline bool can_use_brgemm<at::Float8_e4m3fn>(int M) {
   return M > 4;
+}
+
+// fp32-accumulating brgemm with a VNNI-packed B, for the attention kernels;
+// oneDNN has no s390x ukernel, so s390x uses its own VXE kernel.
+template <typename scalar_t>
+inline void attn_brgemm(
+    int64_t M,
+    int64_t N,
+    int64_t K,
+    int64_t lda,
+    int64_t ldb,
+    int64_t ldc,
+    bool add_C,
+    const scalar_t* A,
+    const scalar_t* B,
+    float* C) {
+#if defined(__s390x__)
+  s390x::brgemm_vnni(M, N, K, lda, ldb, ldc, add_C, A, B, C);
+#else
+  at::native::cpublas::brgemm(M, N, K, lda, ldb, ldc, add_C, A, B, C);
+#endif
+}
+
+inline void attn_brgemm_release() {
+#if !defined(__s390x__)
+  at::native::cpublas::brgemm_release();
+#endif
 }
 
 // work around compiler internal error

@@ -3,6 +3,10 @@
 #include "common.h"
 #include "vec.h"
 
+#if defined(__s390x__)
+#include "s390x/gemm_vxe.h"
+#endif
+
 namespace {
 
 // packed   layout:
@@ -553,6 +557,10 @@ INSTANTIATE_TINYGEMM_TEMPLATE(at::BFloat16);
 INSTANTIATE_TINYGEMM_TEMPLATE(at::Half);
 
 at::Tensor convert_weight_packed(at::Tensor& weight) {
+#if defined(__s390x__)
+  // s390x uses its own panel layout for the VXE kernel
+  return convert_weight_packed_vxe(weight);
+#endif
   // for 3d moe weights
   // weight : [E, OC, IC]
   //     w1 : [E, 2N,  K]
@@ -664,6 +672,10 @@ at::Tensor convert_scale_packed(at::Tensor& scale) {
 //
 at::Tensor
 weight_packed_linear(at::Tensor& mat1, at::Tensor& mat2, const std::optional<at::Tensor>& bias, bool is_vnni) {
+#if defined(__s390x__)
+  // VXE kernel: all shape/dtype validation happens before any OpenMP region
+  return weight_packed_linear_vxe(mat1, mat2, bias, is_vnni);
+#endif
   auto packed_w = is_vnni ? mat2 : convert_weight_packed(mat2);
   bool use_fma_gemm = false;
   if (packed_w.scalar_type() == at::kFloat) {
@@ -740,6 +752,12 @@ at::Tensor fused_linear_sigmoid_mul(
     const std::optional<at::Tensor>& bias,
     bool is_vnni,
     const at::Tensor& post_mul_mat) {
+#if defined(__s390x__)
+  // OC=1 gate: VXE linear, then sigmoid(gate) * post_mul_mat in fp32 like the x86 kernel
+  TORCH_CHECK(mat2.size(0) == 1, "fused_linear_sigmoid_mul expects a weight with OC=1");
+  auto gate = weight_packed_linear_vxe(mat1, mat2, bias, is_vnni);
+  return (at::sigmoid(gate.to(at::kFloat)) * post_mul_mat.to(at::kFloat)).to(mat1.scalar_type());
+#endif
   auto packed_w = is_vnni ? mat2 : convert_weight_packed(mat2);
   TORCH_CHECK(packed_w.scalar_type() == at::kFloat, "fused_linear_sigmoid_mul requires packed float weight")
 

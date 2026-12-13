@@ -40,7 +40,8 @@ Dispatch priority (highest first), resolved by :meth:`BaseFusedOp.forward`:
 5. **Platform-specific forward** — ``forward_cuda`` on CUDA, ``forward_hip``
    (falling back to ``forward_cuda``) on ROCm, ``forward_musa`` on MUSA,
    ``forward_npu`` / ``forward_xpu`` / ``forward_mlu`` on Ascend / XPU / MLU,
-   ``forward_cpu`` on AMX-capable CPUs.
+   ``forward_cpu`` on AMX-capable CPUs, ``forward_cpu_vxe`` on s390x with the
+   CPU kernel package (only ops validated there define it).
 6. **Native fallback** — ``forward_native``.
 
 Steps 3-6 are static per process, so their outcome is resolved once (lazily,
@@ -166,6 +167,8 @@ _PLATFORM_METHODS: Dict[str, Tuple[str, ...]] = {
     "xpu": ("forward_xpu",),
     "mlu": ("forward_mlu",),
     "cpu": ("forward_cpu",),
+    # s390x without AMX: only ops validated there define forward_cpu_vxe.
+    "cpu_vxe": ("forward_cpu_vxe",),
 }
 
 
@@ -179,6 +182,7 @@ def _platform_key() -> str:
     """
     from sglang.srt.utils import (
         cpu_has_amx_support,
+        cpu_has_vxe_elementwise_support,
         is_cpu,
         is_cuda,
         is_hip,
@@ -194,6 +198,8 @@ def _platform_key() -> str:
         return "hip"
     if is_cpu() and cpu_has_amx_support():
         return "cpu"
+    if is_cpu() and cpu_has_vxe_elementwise_support():
+        return "cpu_vxe"
     if is_npu():
         return "npu"
     if is_xpu():

@@ -115,6 +115,9 @@ DEFAULT_GPU_MEMORY_FRACTION_FOR_CALIBRATION = (
 )
 from sglang.srt.environ import envs
 from sglang.srt.layers.utils.common import set_weight_attrs
+from sglang.srt.layers.vocab_parallel_embedding import (
+    keep_lm_heads_unpacked_for_fp32,
+)
 from sglang.srt.model_loader.weight_utils import (
     CheckpointFilePrefetchHandle,
     _prefetch_all_checkpoints,
@@ -367,6 +370,7 @@ def _initialize_model(
         kwargs["draft_model_idx"] = load_config.draft_model_idx
 
     model = model_class(**kwargs)
+    keep_lm_heads_unpacked_for_fp32(model, model_config.hf_config)
     check_stage_producers(model)
     return model
 

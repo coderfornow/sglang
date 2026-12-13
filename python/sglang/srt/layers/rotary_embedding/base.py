@@ -17,6 +17,7 @@ from sglang.srt.platforms import current_platform
 from sglang.srt.runtime_context import get_exec, publish_role
 from sglang.srt.utils import (
     cpu_has_amx_support,
+    cpu_has_vxe_elementwise_support,
     is_cpu,
     is_cuda,
     is_hip,
@@ -39,6 +40,7 @@ _is_hip = is_hip()
 _is_mlu = is_mlu()
 _is_npu = is_npu()
 _is_cpu_amx_available = cpu_has_amx_support()
+_use_cpu_rope_kernel = _is_cpu_amx_available or cpu_has_vxe_elementwise_support()
 _is_cpu = is_cpu()
 _is_xpu = is_xpu()
 _is_musa = is_musa()
@@ -431,6 +433,30 @@ class RotaryEmbedding(BaseFusedOp):
         key_out = key_out.reshape(key_shape)
         return query_out, key_out
 
+    def forward_cpu_vxe(
+        self,
+        positions: torch.Tensor,
+        query: torch.Tensor,
+        key: torch.Tensor,
+        offsets: Optional[torch.Tensor] = None,
+        fused_set_kv_buffer_arg: Optional[FusedSetKVBufferArg] = None,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        # s390x: the CPU kernel needs bf16, 1-D int64 positions and, for 3-D
+        # inputs, full rotary; the rest stays native.
+        if (
+            fused_set_kv_buffer_arg is None
+            and key is not None
+            and query.dtype == torch.bfloat16
+            and key.dtype == query.dtype
+            and positions.dim() == 1
+            and positions.dtype == torch.int64
+            and (query.dim() == 2 or self.rotary_dim == self.head_size)
+        ):
+            return self.forward_cpu(positions, query, key, offsets)
+        return self.forward_native(
+            positions, query, key, offsets, fused_set_kv_buffer_arg
+        )
+
     def forward_cpu(
         self,
         positions: torch.Tensor,
@@ -444,7 +470,7 @@ class RotaryEmbedding(BaseFusedOp):
         )
 
         positions = torch.add(positions, offsets) if offsets is not None else positions
-        if _is_cpu_amx_available:
+        if _use_cpu_rope_kernel:
             # rotary_embedding_cpu requires query and the cache to share a dtype;
             # forward_cuda/forward_xpu already align them, forward_cpu did not.
             self._match_cos_sin_cache_dtype(query)

@@ -1,6 +1,10 @@
 #include "common.h"
 #include "vec.h"
 
+#if defined(__s390x__)
+#include "s390x/elementwise_vxe.h"
+#endif
+
 namespace {
 
 template <typename scalar_t, typename func_t, typename vec_func_t>
@@ -106,6 +110,12 @@ at::Tensor silu_and_mul_cpu(at::Tensor& input) {
   int64_t num_tokens = input.numel() / input.size(-1);
   at::Tensor out = at::empty(sizes, input.options());
 
+#if defined(__s390x__)
+  // ATen has no bf16 vector path on s390x; measured 1.6-6x over the generic kernel on Granite shapes.
+  if (s390x::silu_and_mul_vxe(out, input)) {
+    return out;
+  }
+#endif
   AT_DISPATCH_REDUCED_FLOATING_TYPES(input.scalar_type(), "silu_and_mul", [&] {
     using Vec = at::vec::Vectorized<float>;
     act_and_mul_kernel_impl(

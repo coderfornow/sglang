@@ -1612,8 +1612,11 @@ class DeepseekV2MoE(nn.Module):
         return_moe_output: bool = False,
         leave_output_sum: bool = False,
     ) -> Union[torch.Tensor, MoEOutput]:
-        if self.shared_experts is not None and use_intel_amx_backend(
-            self.shared_experts.gate_up_proj
+        # forward_cpu runs x86-only fused kernels; s390x packs these linears for VXE only.
+        if (
+            _is_cpu_amx_available
+            and self.shared_experts is not None
+            and use_intel_amx_backend(self.shared_experts.gate_up_proj)
         ):
             return self.forward_cpu(hidden_states)
         defer_shared = not self.experts.moe_runner_config.inplace

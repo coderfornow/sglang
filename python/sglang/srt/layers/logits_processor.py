@@ -1867,18 +1867,21 @@ class LogitsProcessor(nn.Module):
                         out_dtype=torch.float32,
                         out=out,
                     )
-            elif self.use_fp32_lm_head:
+            elif self.use_fp32_lm_head and not use_intel_amx_backend(lm_head):
                 logits = torch.matmul(
                     hidden_states.to(torch.float32),
                     lm_head.weight.to(torch.float32).T,
                 )
             elif use_intel_amx_backend(lm_head):
+                # Packed weights skip the fp32 matmul above; an fp32 head gets the output upcast.
                 logits = torch.ops.sgl_kernel.weight_packed_linear(
                     hidden_states.to(lm_head.weight.dtype),
                     lm_head.weight,
                     None,  # bias
                     True,  # is_vnni
                 )
+                if self.use_fp32_lm_head:
+                    logits = logits.float()
             elif self.rl_on_policy_target is not None:
                 # Due to tie-weight, we may not be able to change lm_head's weight dtype
                 logits = torch.matmul(

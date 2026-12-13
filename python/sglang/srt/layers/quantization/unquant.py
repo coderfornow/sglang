@@ -52,6 +52,7 @@ from sglang.srt.runtime_context import (
 )
 from sglang.srt.utils import (
     cpu_has_amx_support,
+    cpu_has_vxe_gemm_support,
     is_cpu,
     is_cuda,
     is_gfx95_supported,
@@ -78,6 +79,7 @@ from sglang.srt.hardware_backend.npu.quantization.moe_methods import (
 )
 
 _is_cpu_amx_available = cpu_has_amx_support()
+_is_cpu_vxe_gemm_available = cpu_has_vxe_gemm_support()
 _is_cuda = is_cuda()
 _is_hip = is_hip()
 _is_cpu = is_cpu()
@@ -1071,7 +1073,7 @@ class UnquantizedLinearMethod(LinearMethodBase):
         set_weight_attrs(weight, extra_weight_attrs)
 
     def process_weights_after_loading(self, layer: torch.nn.Module) -> None:
-        if _is_cpu and _is_cpu_amx_available:
+        if _is_cpu and (_is_cpu_amx_available or _is_cpu_vxe_gemm_available):
             _amx_process_weight_after_loading(layer, ["weight"])
         else:
             layer.weight.data = maybe_pad_weight_for_gfx115(layer.weight.data)

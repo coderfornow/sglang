@@ -42,6 +42,7 @@ from sglang.srt.runtime_context import (
 from sglang.srt.server_args import ServerArgs
 from sglang.srt.utils import (
     cpu_has_amx_support,
+    cpu_has_vxe_gemm_support,
     get_available_gpu_memory,
     is_gfx95_supported,
     is_host_cpu_arm64,
@@ -56,6 +57,7 @@ logger = logging.getLogger(__name__)
 
 _is_cpu_amx_available = cpu_has_amx_support()
 _is_cpu_arm64 = is_host_cpu_arm64()
+_is_cpu_s390x_kernels = cpu_has_vxe_gemm_support()
 
 # A representative per-peer payload for materializing the PyNCCL P2P
 # connections used by the LM-head all-to-all. The input/output tensors are
@@ -328,6 +330,10 @@ def _init_cpu_threads_env(
         _set_shm_master_env(dist_init_method)
 
         torch.ops.sgl_kernel.initialize(parallel.tp_size, parallel.tp_rank)
+
+    elif _is_cpu_s390x_kernels:
+        # Bind threads only; s390x keeps torch.distributed AllReduce until shm is gated on.
+        torch.ops.sgl_kernel.init_cpu_threads_env(local_omp_cpuid)
 
     else:
         logger.warning(
