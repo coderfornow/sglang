@@ -194,12 +194,26 @@ class _UndeclaredBackendOp(BaseFusedOp):
         ("musa", "musa"),
         ("mlu", "mlu"),
         ("cpu", "cpu"),
+        # forward_cpu alone does not opt an op into the s390x key.
+        ("cpu_vxe", "native"),
         ("", "native"),
     ],
 )
 def test_platform_forward_dispatch(monkeypatch, key, expect):
     _mock_platform(monkeypatch, key=key)
     assert _AllPlatformsOp()(torch.zeros(1)) == expect
+
+
+class _CpuVxeOptInOp(_AllPlatformsOp):
+    def forward_cpu_vxe(self, x):
+        return "cpu_vxe"
+
+
+def test_cpu_vxe_dispatch_requires_opt_in(monkeypatch):
+    _mock_platform(monkeypatch, key="cpu_vxe")
+    assert _CpuVxeOptInOp()(torch.zeros(1)) == "cpu_vxe"
+    _mock_platform(monkeypatch, key="cpu")
+    assert _CpuVxeOptInOp()(torch.zeros(1)) == "cpu"
 
 
 # --- optimized-backend selection ------------------------------------------------

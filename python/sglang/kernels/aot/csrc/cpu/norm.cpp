@@ -1,6 +1,10 @@
 #include "common.h"
 #include "vec.h"
 
+#if defined(__s390x__)
+#include "s390x/elementwise_vxe.h"
+#endif
+
 namespace {
 
 struct NormParams {
@@ -720,6 +724,12 @@ at::Tensor rmsnorm_cpu(at::Tensor& input, at::Tensor& weight, double eps) {
   p.weight = weight.data_ptr();
 
   at::Tensor output = at::empty_like(input);
+#if defined(__s390x__)
+  // ATen has no bf16 vector path on s390x; measured 1.6-6x over the generic kernel on Granite shapes.
+  if (s390x::rmsnorm_vxe(output, input, weight, p.eps)) {
+    return output;
+  }
+#endif
   AT_DISPATCH_REDUCED_FLOATING_TYPES(st, "rmsnorm_kernel", [&] {
     norm4d_kernel_impl<NormMode::RMSNorm, scalar_t>(output.data_ptr<scalar_t>(), input.data_ptr<scalar_t>(), p);
   });
@@ -856,6 +866,12 @@ void fused_add_rmsnorm_cpu(at::Tensor& input, at::Tensor& residual, at::Tensor& 
   NormParams p{input, static_cast<float>(eps)};
   p.weight = weight.data_ptr();
 
+#if defined(__s390x__)
+  // ATen has no bf16 vector path on s390x; measured 1.6-6x over the generic kernel on Granite shapes.
+  if (s390x::fused_add_rmsnorm_vxe(input, residual, weight, p.eps)) {
+    return;
+  }
+#endif
   AT_DISPATCH_REDUCED_FLOATING_TYPES(st, "fused_add_rmsnorm_kernel", [&] {
     fused_add_norm4d_kernel_impl<NormMode::RMSNorm, scalar_t>(
         input.data_ptr<scalar_t>(),

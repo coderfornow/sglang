@@ -71,6 +71,7 @@ __all__ = [
     "is_amx_tile_supported",
     "cpu_has_amx_support",
     "cpu_has_vxe_gemm_support",
+    "cpu_has_vxe_elementwise_support",
     "use_intel_amx_backend",
     "xpu_has_xmx_support",
     "is_flashinfer_available",
@@ -419,6 +420,11 @@ def cpu_has_amx_support():
 
 def cpu_has_vxe_gemm_support():
     # s390x routes bf16 linear layers to the VXE weight_packed_linear kernel.
+    return _IS_HOST_CPU_S390X and _is_intel_amx_backend_available()
+
+
+def cpu_has_vxe_elementwise_support():
+    # s390x runs the CPU RMSNorm, SiLU-and-mul and rotary kernels (VXE or generic).
     return _IS_HOST_CPU_S390X and _is_intel_amx_backend_available()
 
 

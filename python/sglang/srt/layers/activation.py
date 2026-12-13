@@ -36,6 +36,7 @@ from sglang.srt.model_executor.cuda_graph_config import (
 from sglang.srt.runtime_context import get_exec, get_parallel, publish_role
 from sglang.srt.utils import (
     cpu_has_amx_support,
+    cpu_has_vxe_elementwise_support,
     is_cuda,
     is_hip,
     is_mlu,
@@ -50,6 +51,9 @@ _is_cuda = is_cuda()
 _is_musa = is_musa()
 _is_npu = is_npu()
 _is_cpu_amx_available = cpu_has_amx_support()
+_use_cpu_silu_and_mul_kernel = (
+    _is_cpu_amx_available or cpu_has_vxe_elementwise_support()
+)
 _is_hip = is_hip()
 _is_xpu = is_xpu()
 _use_aiter = use_aiter()
@@ -160,8 +164,14 @@ class SiluAndMul(BaseFusedOp):
         _aiter_silu_and_mul(out, x, limit)
         return out
 
+    def forward_cpu_vxe(self, x: torch.Tensor) -> torch.Tensor:
+        # s390x: the CPU kernel covers contiguous bf16 only; the rest stays native.
+        if x.dtype == torch.bfloat16 and x.is_contiguous():
+            return self.forward_cpu(x)
+        return self.forward_native(x)
+
     def forward_cpu(self, x: torch.Tensor) -> torch.Tensor:
-        if _is_cpu_amx_available:
+        if _use_cpu_silu_and_mul_kernel:
             out = torch.ops.sgl_kernel.silu_and_mul_cpu(x)
             return out
         else:

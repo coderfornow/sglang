@@ -36,6 +36,7 @@ from sglang.srt.model_executor.cuda_graph_config import (
 from sglang.srt.runtime_context import get_exec, get_parallel
 from sglang.srt.utils import (
     cpu_has_amx_support,
+    cpu_has_vxe_elementwise_support,
     is_cuda,
     is_flashinfer_available,
     is_hip,
@@ -56,6 +57,7 @@ _is_mlu = is_mlu()
 _use_aiter = use_aiter()
 _use_aiter_bpreshuffle_gfx95 = use_aiter_bpreshuffle_gfx95()
 _is_cpu_amx_available = cpu_has_amx_support()
+_use_cpu_rmsnorm_kernel = _is_cpu_amx_available or cpu_has_vxe_elementwise_support()
 _is_xpu = is_xpu()
 _flashinfer_layernorm_available = False
 _flashinfer_rmsnorm_quant_available = False
@@ -1007,6 +1009,28 @@ class RMSNorm(BaseFusedOp):
         else:
             return x, residual
 
+    def forward_cpu_vxe(
+        self,
+        x: torch.Tensor,
+        residual: Optional[torch.Tensor] = None,
+        post_residual_addition: Optional[torch.Tensor] = None,
+        quant_linear: Optional[nn.Module] = None,
+    ) -> Union[torch.Tensor, Tuple[torch.Tensor, torch.Tensor]]:
+        # s390x: the CPU kernels cover plain bf16 RMSNorm only; the rest stays native.
+        if (
+            x.dtype == torch.bfloat16
+            and self.has_weight
+            and self.weight.dtype == x.dtype
+            and (x.dim() == 2 or (x.dim() == 3 and residual is None))
+            and (residual is None or residual.dtype == x.dtype)
+            and self.variance_size_override is None
+            and self.override_orig_dtype is None
+            and not self.fp32_residual
+            and not self.cast_x_before_out_mul
+        ):
+            return self.forward_cpu(x, residual, post_residual_addition, quant_linear)
+        return self.forward_native(x, residual, post_residual_addition)
+
     def forward_cpu(
         self,
         x: torch.Tensor,
@@ -1014,7 +1038,7 @@ class RMSNorm(BaseFusedOp):
         post_residual_addition: Optional[torch.Tensor] = None,
         quant_linear: Optional[nn.Module] = None,
     ) -> Union[torch.Tensor, Tuple[torch.Tensor, torch.Tensor]]:
-        if _is_cpu_amx_available:
+        if _use_cpu_rmsnorm_kernel:
             if residual is not None:
                 if post_residual_addition is not None:
                     residual = residual + post_residual_addition

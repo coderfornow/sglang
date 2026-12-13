@@ -6,52 +6,13 @@
 #include <cstring>
 
 #include "common.h"
+#include "vec_vxe.h"
 
 namespace {
 
-// ---------------------------------------------------------------------------
-// bf16 <-> fp32 helpers (big-endian): a bf16 halfword widened into the high
-// half of each 32-bit lane is exactly the fp32 value, so vec_mergeh/vec_mergel
-// with a zero halfword vector perform the conversion.
-// ---------------------------------------------------------------------------
-
-inline __vector float vxe_widen_h(__vector signed short v) {
-  const __vector signed short zero = vec_splats((signed short)0);
-  return (__vector float)vec_mergeh(v, zero);
-}
-
-inline __vector float vxe_widen_l(__vector signed short v) {
-  const __vector signed short zero = vec_splats((signed short)0);
-  return (__vector float)vec_mergel(v, zero);
-}
-
-// Round 8 fp32 lanes to bf16 with round-to-nearest-even; NaN maps to 0x7FC0.
-// Same arithmetic as c10::BFloat16::round_to_nearest_even: add
-// ((u >> 16) & 1) + 0x7FFF, then take the high halfword.
-inline __vector signed short vxe_cvt_rne(__vector float f0, __vector float f1) {
-  const __vector unsigned int one = vec_splats((unsigned int)1);
-  const __vector unsigned int bias = vec_splats((unsigned int)0x7FFF);
-  const __vector unsigned int nan_bits = vec_splats((unsigned int)0x7FC00000);
-  const __vector unsigned int inf_bits = vec_splats((unsigned int)0x7F800000);
-  const __vector unsigned int sign_mask = vec_splats((unsigned int)0x7FFFFFFF);
-  const __vector unsigned int sh16 = vec_splats((unsigned int)16);
-  // big-endian: the bf16 result lives in the low halfword of every 32-bit lane
-  const __vector unsigned char omask = {2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31};
-
-  __vector unsigned int u0 = (__vector unsigned int)f0;
-  __vector unsigned int u1 = (__vector unsigned int)f1;
-  // NaN <=> |bits| > +inf bits; must be tested on the ORIGINAL value, before
-  // the rounding bias turns +-inf into something that looks like a NaN
-  __vector __bool int nan0 = vec_cmpgt(u0 & sign_mask, inf_bits);
-  __vector __bool int nan1 = vec_cmpgt(u1 & sign_mask, inf_bits);
-  u0 = u0 + ((u0 >> sh16) & one) + bias;
-  u1 = u1 + ((u1 >> sh16) & one) + bias;
-  u0 = vec_sel(u0, nan_bits, nan0);
-  u1 = vec_sel(u1, nan_bits, nan1);
-  u0 = u0 >> sh16;
-  u1 = u1 >> sh16;
-  return (__vector signed short)vec_perm(u0, u1, omask);
-}
+using s390x::vxe_cvt_rne;
+using s390x::vxe_widen_h;
+using s390x::vxe_widen_l;
 
 // ---------------------------------------------------------------------------
 // Micro-kernel: MR x 8 register tile, C[m][n] += A[m][k] * B[panel][k][j].
