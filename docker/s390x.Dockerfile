@@ -94,6 +94,7 @@ RUN microdnf install -y --nodocs \
     libxml2-devel \
     libxslt-devel \
     make \
+    numactl-devel \
     openblas-devel \
     openssl-devel \
     pkgconf-pkg-config \
@@ -109,6 +110,13 @@ RUN --mount=type=bind,from=torchvision,source=/wheels,target=/wheels/torchvision
     cd /sgl-workspace/sglang/python && \
     cp pyproject_cpu.toml pyproject.toml && \
     uv pip install /wheels/torchvision/torchvision-*.whl /wheels/pyarrow/pyarrow-*.whl .
+# The CPU kernel package (VXE GEMM, attention and elementwise ops). Built against the venv's
+# torch so the extension matches its ABI.
+RUN cd /sgl-workspace/sglang/python/sglang/kernels/aot && \
+    cp pyproject_cpu.toml pyproject.toml && \
+    uv pip install scikit-build-core wheel && \
+    uv pip install --no-build-isolation . && \
+    python -c "import torch, sgl_kernel; torch.ops.sgl_kernel.weight_packed_linear"
 
 FROM base
 COPY --from=build /opt/.venv /opt/.venv
